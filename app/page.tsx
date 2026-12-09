@@ -2,19 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Finance from './finance';
 import { Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud, Command, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap } from 'lucide-react';
-import DashboardWorkspace from "@/components/DashboardWorkspace";
+import DashboardModes from './components/DashboardModes';
 
-export default function DashboardPage() {
-    return (
-        <main className="space-y-6 p-6">
-            {/* Header sapaan & 4 kartu statistik atas (Mata Kuliah, Tugas Aktif, Tugas Selesai, Produktivitas) */}
-            {/* ... */}
-
-            {/* Area 5 Fitur Bergantian */}
-            <DashboardWorkspace />
-        </main>
-    );
-}
 type Task = { id: string; title: string; course: string; due: string; priority: 'low' | 'medium' | 'high'; status: 'todo' | 'doing' | 'done' };
 type Schedule = { id: string; title: string; lecturer: string; room: string; day: number; start: string; end: string; color: string };
 type Activity = { id: string; title: string; category: string; date: string; start: string; end: string; place: string; remind: number; done: boolean };
