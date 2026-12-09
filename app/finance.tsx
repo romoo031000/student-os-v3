@@ -58,9 +58,9 @@ export default function Finance({ notify, cloud = false, cloudReady = false, ini
     setTxs(load('fin_txs', seed())); setReady(true);
   }, [cloud, cloudReady]);
   useEffect(() => { if (ready && cloud && cloudReady && onChange) onChange({ txs, budgets, goal }); }, [txs, budgets, goal, ready]);
-  useEffect(() => { if (ready && !cloud) save('fin_txs', txs); }, [txs, ready, cloud]);
-  useEffect(() => { if (ready && !cloud) save('fin_budgets', budgets); }, [budgets, ready, cloud]);
-  useEffect(() => { if (ready && !cloud) save('fin_goal', goal); }, [goal, ready, cloud]);
+  useEffect(() => { if (ready) save('fin_txs', txs); }, [txs, ready]);
+  useEffect(() => { if (ready) save('fin_budgets', budgets); }, [budgets, ready]);
+  useEffect(() => { if (ready) save('fin_goal', goal); }, [goal, ready]);
 
   const ym = ymOf(month);
   const mt = useMemo(() => txs.filter(t => t.date.startsWith(ym)), [txs, ym]);
