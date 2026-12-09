@@ -16,7 +16,7 @@ const short = (n: number) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace('.0', '') 
 const iso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const ago = (n: number) => iso(new Date(Date.now() - n * 86400000));
 const ymOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 const load = <T,>(k: string, f: T): T => { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : f; } catch { return f; } };
 
 const seed = (): Tx[] => [
