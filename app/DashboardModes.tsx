@@ -132,15 +132,6 @@ export default function DashboardModes({
     }, 1000);
     return () => clearInterval(id);
   }, [running]);
-  
-  useEffect(() => {
-  if (!auto || paused) return;
-  const id = setInterval(() => {
-    if (document.hidden) return;
-    setMode((cur) => MODES[(MODES.findIndex((m) => m.id === cur) + 1) % MODES.length].id);
-  }, 10000);
-  return () => clearInterval(id);
-}, [auto, paused, mode]);
 
   useEffect(() => {
     if (!auto || paused) return;
@@ -180,6 +171,34 @@ export default function DashboardModes({
         setTimeout(() => setPaused(false), 15000); // di HP lanjut lagi setelah 15 detik
       }}
     >
+      {/* Bar Tab Pergantian 5 Mode */}
+      <div className="mode-bar" role="tablist" aria-label="Mode Tampilan Dashboard">
+        <div className="mode-tabs">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              onClick={() => selectMode(m.id)}
+              className={`mode-tab ${mode === m.id ? 'is-active' : ''}`}
+            >
+              {m.icon}
+              <span>{m.label}</span>
+            </button>
+          ))}
+        </div>
+        <button type="button" className="soft-chip" onClick={() => setAuto((v) => !v)}>
+          {auto ? '⏸ Auto' : '▶ Auto'}
+        </button>
+      </div>
+      {auto && (
+        <div className="mode-progress" aria-hidden="true">
+          <i key={`${mode}-${paused}`} style={{ animationDuration: '10s', animationPlayState: paused ? 'paused' : 'running' }} />
+        </div>
+      )}
+
+      <div className="mode-panel" key={mode}>
       {/* 1. Ringkasan Harian (Tampilan Asli Dashboard) */}
       {mode === 'ringkasan' && defaultOverview}
 
@@ -474,6 +493,7 @@ export default function DashboardModes({
           </section>
         </div>
       )}
+      </div>
     </div>
   );
 }
