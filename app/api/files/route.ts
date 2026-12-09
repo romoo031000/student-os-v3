@@ -6,7 +6,7 @@ const MAX = 5 * 1024 * 1024; // batas 5 MB per file (batas request Netlify Funct
 
 const allowed = (req: Request) => {
   const code = process.env.APP_PASSCODE;
-  return !code || req.headers.get('x-passcode') === code;
+  return Boolean(code) && req.headers.get('x-passcode') === code;
 };
 const store = () => getStore('student-os-files');
 const unauthorized = () => Response.json({ error: 'unauthorized' }, { status: 401 });
@@ -14,6 +14,7 @@ const unauthorized = () => Response.json({ error: 'unauthorized' }, { status: 40
 // GET            -> daftar file
 // GET ?key=...   -> unduh file
 export async function GET(req: Request) {
+  if (!process.env.APP_PASSCODE) return Response.json({ error: 'missing_app_passcode' }, { status: 503 });
   if (!allowed(req)) return unauthorized();
   try {
     const s = store();
@@ -46,6 +47,7 @@ export async function GET(req: Request) {
 
 // POST: body = isi file mentah, nama file di header x-filename (URL-encoded)
 export async function POST(req: Request) {
+  if (!process.env.APP_PASSCODE) return Response.json({ error: 'missing_app_passcode' }, { status: 503 });
   if (!allowed(req)) return unauthorized();
   try {
     const buf = await req.arrayBuffer();
@@ -62,6 +64,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  if (!process.env.APP_PASSCODE) return Response.json({ error: 'missing_app_passcode' }, { status: 503 });
   if (!allowed(req)) return unauthorized();
   try {
     const key = new URL(req.url).searchParams.get('key');
