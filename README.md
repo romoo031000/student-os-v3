@@ -53,3 +53,18 @@ Tambahkan `OPENAI_API_KEY` dan `OPENAI_MODEL` di environment variables Netlify. 
 - Netlify Blobs adalah penyimpanan objek/key-value, bukan database relasional.
 - Batas upload yang diterapkan aplikasi adalah 5 MB per file.
 - Simpan backup JSON secara berkala sebagai salinan tambahan.
+
+
+## Tampilan tambahan dari referensi UI
+
+Versi ini menambahkan empat halaman pada sidebar Student OS:
+- **Dokumen**: manajemen dokumen, portofolio proyek, kapasitas penyimpanan, dan daftar file tersimpan.
+- **Skripsi & Tugas Akhir**: progres bab, sesi bimbingan, referensi, dan checklist milestone.
+- **Peta Konsep & Knowledge Graph**: kanvas hubungan konsep yang dapat dipilih, panel rekomendasi, dan pembuatan node.
+- **Jadwal Mingguan & Beban**: kalender mingguan, distribusi beban, dan rekomendasi slot belajar.
+
+Jalankan seperti biasa:
+```bash
+npm install
+npm run dev
+```
