@@ -72,6 +72,8 @@ export default function DashboardModes({
   onNavigatePage,
 }: DashboardModesProps) {
   const [mode, setMode] = useState<DashboardModeId>('ringkasan');
+  const [auto, setAuto] = useState(true);
+  const [paused, setPaused] = useState(false);
 
   // State Focus Mode
   const [secs, setSecs] = useState(25 * 60);
@@ -107,7 +109,7 @@ export default function DashboardModes({
     try {
       const saved = localStorage.getItem('sos_dash_mode') as DashboardModeId | null;
       if (saved && MODES.some((m) => m.id === saved)) setMode(saved);
-    } catch {}
+    } catch { }
 
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && ['1', '2', '3', '4', '5'].includes(e.key)) {
@@ -116,7 +118,7 @@ export default function DashboardModes({
         setMode(picked);
         try {
           localStorage.setItem('sos_dash_mode', picked);
-        } catch {}
+        } catch { }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -135,7 +137,7 @@ export default function DashboardModes({
     setMode(id);
     try {
       localStorage.setItem('sos_dash_mode', id);
-    } catch {}
+    } catch { }
   };
 
   const mm = String(Math.floor(secs / 60)).padStart(2, '0');
@@ -149,7 +151,17 @@ export default function DashboardModes({
   const activeTasks = tasks.filter((t) => t.status !== 'done');
 
   return (
-    <div className="mode-switcher-wrap">
+    <div
+      className="mode-switcher-wrap"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+      onTouchStart={() => {
+        setPaused(true);
+        setTimeout(() => setPaused(false), 15000);
+      }}
+    >
       {/* Bar Tab Pergantian 5 Mode */}
       <div className="mode-bar" role="tablist" aria-label="Mode Tampilan Dashboard">
         <div className="mode-tabs">
@@ -167,7 +179,9 @@ export default function DashboardModes({
             </button>
           ))}
         </div>
-        <span className="mode-hint">Alt + 1–5</span>
+        <button type="button" className="soft-chip" onClick={() => setAuto((v) => !v)}>
+          {auto ? '⏸ Auto' : '▶ Auto'}
+        </button>
       </div>
 
       {/* 1. Ringkasan Harian (Tampilan Asli Dashboard) */}

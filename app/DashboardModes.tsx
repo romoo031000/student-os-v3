@@ -72,6 +72,8 @@ export default function DashboardModes({
   onNavigatePage,
 }: DashboardModesProps) {
   const [mode, setMode] = useState<DashboardModeId>('ringkasan');
+  const [auto, setAuto] = useState(true);     // putar otomatis aktif/mati
+  const [paused, setPaused] = useState(false); // berhenti sementara saat disentuh/diklik
 
   // State Focus Mode
   const [secs, setSecs] = useState(25 * 60);
@@ -130,6 +132,24 @@ export default function DashboardModes({
     }, 1000);
     return () => clearInterval(id);
   }, [running]);
+  
+  useEffect(() => {
+  if (!auto || paused) return;
+  const id = setInterval(() => {
+    if (document.hidden) return;
+    setMode((cur) => MODES[(MODES.findIndex((m) => m.id === cur) + 1) % MODES.length].id);
+  }, 10000);
+  return () => clearInterval(id);
+}, [auto, paused, mode]);
+
+  useEffect(() => {
+    if (!auto || paused) return;
+    const id = setInterval(() => {
+      if (document.hidden) return; // jangan berpindah kalau tab browser sedang tidak dilihat
+      setMode((cur) => MODES[(MODES.findIndex((m) => m.id === cur) + 1) % MODES.length].id);
+    }, 10000); // ganti 10000 untuk mengubah jeda (milidetik)
+    return () => clearInterval(id);
+  }, [auto, paused, mode]);
 
   const selectMode = (id: DashboardModeId) => {
     setMode(id);
@@ -149,27 +169,17 @@ export default function DashboardModes({
   const activeTasks = tasks.filter((t) => t.status !== 'done');
 
   return (
-    <div className="mode-switcher-wrap">
-      {/* Bar Tab Pergantian 5 Mode */}
-      <div className="mode-bar" role="tablist" aria-label="Mode Tampilan Dashboard">
-        <div className="mode-tabs">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="tab"
-              aria-selected={mode === m.id}
-              onClick={() => selectMode(m.id)}
-              className={`mode-tab ${mode === m.id ? 'is-active' : ''}`}
-            >
-              {m.icon}
-              <span>{m.label}</span>
-            </button>
-          ))}
-        </div>
-        <span className="mode-hint">Alt + 1–5</span>
-      </div>
-
+    <div
+      className="mode-switcher-wrap"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+      onTouchStart={() => {
+        setPaused(true);
+        setTimeout(() => setPaused(false), 15000); // di HP lanjut lagi setelah 15 detik
+      }}
+    >
       {/* 1. Ringkasan Harian (Tampilan Asli Dashboard) */}
       {mode === 'ringkasan' && defaultOverview}
 
