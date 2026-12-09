@@ -1,163 +1,602 @@
-'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import Finance from './finance';
-import { Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud, Command, FileText, FolderOpen, GraduationCap, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap } from 'lucide-react';
+"use client";
 
-type Task = { id: string; title: string; course: string; due: string; priority: 'low' | 'medium' | 'high'; status: 'todo' | 'doing' | 'done' };
-type Schedule = { id: string; title: string; lecturer: string; room: string; day: number; start: string; end: string; color: string };
-type Activity = { id: string; title: string; category: string; date: string; start: string; end: string; place: string; remind: number; done: boolean };
-type Note = { id: string; title: string; course: string; content: string; updated: string };
-const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-const td = new Date().getDay();
-const initialSchedules: Schedule[] = [
-    { id: 's1', title: 'Algoritma & Pemrograman Dasar', lecturer: 'Pak Budi Santoso', room: 'Ruang A.101', day: td, start: '08:00', end: '09:40', color: '#3b82f6' },
-    { id: 's2', title: 'Matematika Diskrit', lecturer: 'Bu Siti Nurhaliza', room: 'Ruang B.203', day: td, start: '10:00', end: '11:40', color: '#a855f7' },
-    { id: 's3', title: 'Sistem Digital', lecturer: 'Pak Rudi Hartono', room: 'Ruang C.202', day: td, start: '13:00', end: '14:40', color: '#f5b942' },
-    { id: 's4', title: 'Basis Data', lecturer: 'Bu Dewi Lestari', room: 'Ruang D.301', day: td, start: '16:00', end: '17:00', color: '#b4bce0' },
-    { id: 's5', title: 'Aplikasi Komputer', lecturer: 'Pak Ubai', room: 'Lab Komputer 1', day: (td % 6) + 1, start: '10:30', end: '11:50', color: '#f59e0b' },
-    { id: 's6', title: 'AI & Machine Learning', lecturer: 'Bu Rina', room: 'Ruang 205', day: ((td + 1) % 6) + 1, start: '09:00', end: '11:00', color: '#24B78D' },
-    { id: 's7', title: 'Pemrograman Web', lecturer: 'Pak Ubai', room: 'Lab Komputer 2', day: ((td + 2) % 6) + 1, start: '13:00', end: '15:00', color: '#E64F91' },
-    { id: 's8', title: 'Jaringan Komputer', lecturer: 'Pak Ruswa', room: 'Ruang 301', day: ((td + 3) % 6) + 1, start: '08:30', end: '10:00', color: '#5B8CFF' }
-];
-const lIso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const actCats: Record<string, string> = { Organisasi: '#a083ff', Olahraga: '#38c99c', Belajar: '#7196ff', Pribadi: '#f4aa51', Lainnya: '#91a0b8' };
-const remindOpts: [number, string][] = [[0, 'Tanpa pengingat'], [10, '10 menit sebelumnya'], [30, '30 menit sebelumnya'], [60, '1 jam sebelumnya'], [1440, '1 hari sebelumnya']];
-const dayLabel = (iso: string) => { const t = lIso(), tm = lIso(new Date(Date.now() + 86400000)); if (iso === t) return 'Hari ini'; if (iso === tm) return 'Besok'; return new Date(iso + 'T00:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }); };
-const dIso = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-const initialTasks: Task[] = [
-    { id: 't1', title: 'Laporan Praktikum Basis Data', course: 'Basis Data', due: dIso(0), priority: 'high', status: 'todo' },
-    { id: 't2', title: 'Tugas Makalah Sistem Digital', course: 'Sistem Digital', due: dIso(1), priority: 'medium', status: 'doing' },
-    { id: 't3', title: 'Review Jurnal AI', course: 'AI & Machine Learning', due: dIso(3), priority: 'low', status: 'todo' },
-    ...Array.from({ length: 12 }, (_, i) => ({ id: 'd' + i, title: 'Tugas selesai ' + (i + 1), course: 'Umum', due: dIso(-i - 1), priority: 'low' as const, status: 'done' as const }))
-];
-const nav = [['Dashboard', LayoutDashboard], ['Jadwal Kuliah', BookOpen], ['Jadwal Kegiatan', Clock3], ['Kalender Akademik', CalendarDays], ['Tugas & Deadline', CheckCircle2], ['Catatan Digital', NotebookPen], ['Dokumen', FolderOpen], ['Ujian', GraduationCap], ['Keuangan', Wallet], ['Focus Mode', Timer], ['AI Assistant', Sparkles], ['Statistik', TrendingUp], ['Notifikasi', Bell], ['Pengaturan', Settings]] as const;
-const uid = () => Math.random().toString(36).slice(2, 10);
-const today = new Date();
-export default function Home() {
-    const [page, setPage] = useState('Dashboard'), [mobileNav, setMobileNav] = useState(false);
-    const [schedules, setSchedules] = useState<Schedule[]>(initialSchedules), [tasks, setTasks] = useState<Task[]>(initialTasks), [notes, setNotes] = useState<Note[]>([{ id: 'n1', title: 'Ide project semester', course: 'Umum', content: 'Catatan dan ide penting untuk semester ini...', updated: 'Baru saja' }]);
-    const [query, setQuery] = useState(''), [showModal, setShowModal] = useState(false), [modalType, setModalType] = useState<'task' | 'schedule' | 'note' | 'activity'>('task'), [formTitle, setFormTitle] = useState(''), [formCourse, setFormCourse] = useState(''), [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10)), [formPriority, setFormPriority] = useState<'low' | 'medium' | 'high'>('medium'), [formDay, setFormDay] = useState(1), [formStart, setFormStart] = useState('09:00'), [formEnd, setFormEnd] = useState('10:30'), [formRoom, setFormRoom] = useState(''), [editId, setEditId] = useState<string | null>(null), [courseOther, setCourseOther] = useState(false), [actCat, setActCat] = useState('Organisasi'), [actPlace, setActPlace] = useState(''), [actRemind, setActRemind] = useState(30);
-    const [focusSeconds, setFocusSeconds] = useState(25 * 60), [focusRunning, setFocusRunning] = useState(false), [focusLabel, setFocusLabel] = useState('Sesi belajar'), [focusMode, setFocusMode] = useState<'focus' | 'short' | 'long'>('focus');
-    const [chat, setChat] = useState<{ role: 'user' | 'assistant'; content: string }[]>([{ role: 'assistant', content: 'Halo! Aku Student OS AI. Aku bisa membantu merangkum materi, menjelaskan konsep, membuat kuis latihan, dan menyusun rencana belajar. Ada yang ingin kamu pelajari?' }]);
-    const [chatInput, setChatInput] = useState(''), [chatLoading, setChatLoading] = useState(false), [notice, setNotice] = useState(''); const fileRef = useRef<HTMLInputElement>(null);
-    const [month, setMonth] = useState(new Date());
-    useEffect(() => { if (!focusRunning) return; const id = setInterval(() => setFocusSeconds(s => { if (s <= 1) { setFocusRunning(false); setNotice('Sesi fokus selesai. Istirahat sejenak!'); return 0; } return s - 1; }), 1000); return () => clearInterval(id); }, [focusRunning]);
-    const pending = tasks.filter(t => t.status !== 'done').length, completed = tasks.filter(t => t.status === 'done').length;
-    const filteredTasks = useMemo(() => tasks.filter(t => (t.title + ' ' + t.course).toLowerCase().includes(query.toLowerCase())), [tasks, query]);
-    const [activities, setActivities] = useState<Activity[]>([]), [notifPerm, setNotifPerm] = useState<string>('default'), [tick, setTick] = useState(0);
-    const firedRef = useRef<Set<string>>(new Set());
-    useEffect(() => { try { firedRef.current = new Set(JSON.parse(localStorage.getItem('sos_fired') || '[]')); } catch { } if (typeof Notification !== 'undefined') setNotifPerm(Notification.permission); else setNotifPerm('unsupported'); }, []);
-    useEffect(() => { if (!notice) return; const id = setTimeout(() => setNotice(''), 7000); return () => clearTimeout(id); }, [notice]);
-    useEffect(() => { const id = setInterval(() => setTick(n => n + 1), 30000); return () => clearInterval(id); }, []);
-    useEffect(() => {
-        const fire = (key: string, title: string, body: string) => { if (firedRef.current.has(key)) return; firedRef.current.add(key); try { localStorage.setItem('sos_fired', JSON.stringify(Array.from(firedRef.current).slice(-300))); } catch { } setNotice('🔔 ' + title + ' · ' + body); try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(title, { body }); } catch { } };
-        const now = Date.now(), today = lIso();
-        activities.forEach(a => { if (a.done || !a.remind) return; const st = new Date(a.date + 'T' + a.start + ':00').getTime(), en = new Date(a.date + 'T' + (a.end || a.start) + ':00').getTime(); if (now >= st - a.remind * 60000 && now < Math.max(en, st + 60000)) fire('a:' + a.id + ':' + a.date + a.start + ':' + a.remind, 'Kegiatan: ' + a.title, (a.date === today ? 'mulai ' + a.start : dayLabel(a.date) + ' ' + a.start) + (a.place ? ' · ' + a.place : '')); });
-        schedules.forEach(c => { if (c.day !== new Date().getDay()) return; const st = new Date(today + 'T' + c.start + ':00').getTime(), en = new Date(today + 'T' + c.end + ':00').getTime(); if (now >= st - 15 * 60000 && now < en) fire('c:' + c.id + ':' + today, 'Kuliah: ' + c.title, 'mulai ' + c.start + (c.room ? ' · ' + c.room : '')); });
-    }, [activities, schedules, tick]);
-    const enableNotif = async () => { if (typeof Notification === 'undefined') { setNotice('Browser ini tidak mendukung notifikasi.'); return; } const r = await Notification.requestPermission(); setNotifPerm(r); setNotice(r === 'granted' ? 'Notifikasi browser diaktifkan.' : 'Izin notifikasi ditolak. Ubah lewat pengaturan situs di browser.'); };
-    const notifs = (() => {
-        void tick; const now = Date.now(), today = lIso(), tm = lIso(new Date(now + 86400000)); const out: { id: string; kind: 'task' | 'act' | 'class'; title: string; desc: string; key: number }[] = [];
-        tasks.filter(t => t.status !== 'done' && t.due && t.due <= tm).forEach(t => out.push({ id: 't' + t.id, kind: 'task', title: (t.due < today ? 'Terlambat: ' : t.due === today ? 'Deadline hari ini: ' : 'Deadline besok: ') + t.title, desc: (t.course || 'Tugas') + ' · ' + (t.due < today ? 'lewat ' + t.due : t.due), key: new Date(t.due + 'T23:59:00').getTime() }));
-        activities.filter(a => !a.done).forEach(a => { const st = new Date(a.date + 'T' + a.start + ':00').getTime(), en = new Date(a.date + 'T' + (a.end || a.start) + ':00').getTime(); if (en >= now && st <= now + 48 * 3600000) out.push({ id: 'a' + a.id, kind: 'act', title: a.title, desc: dayLabel(a.date) + ' · ' + a.start + (a.end ? '–' + a.end : '') + (a.place ? ' · ' + a.place : ''), key: st }); });
-        schedules.filter(c => c.day === new Date().getDay()).forEach(c => { const en = new Date(today + 'T' + c.end + ':00').getTime(); if (en >= now) out.push({ id: 'c' + c.id, kind: 'class', title: 'Kuliah: ' + c.title, desc: 'Hari ini · ' + c.start + '–' + c.end + (c.room ? ' · ' + c.room : ''), key: new Date(today + 'T' + c.start + ':00').getTime() }); });
-        return out.sort((a, b) => a.key - b.key);
-    })();
-    const openEditActivity = (a: Activity) => { setModalType('activity'); setEditId(a.id); setFormTitle(a.title); setActCat(a.category); setFormDate(a.date); setFormStart(a.start); setFormEnd(a.end); setActPlace(a.place); setActRemind(a.remind); setShowModal(true); };
-    const courseOptions = Array.from(new Set(schedules.map(x => x.title).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-    const daySchedules = schedules.filter(s => s.day === today.getDay()).sort((a, b) => a.start.localeCompare(b.start));
-    const greeting = today.getHours() < 11 ? 'Selamat pagi' : today.getHours() < 15 ? 'Selamat siang' : today.getHours() < 18 ? 'Selamat sore' : 'Selamat malam';
-    const addItem = async () => {
-        if (!formTitle.trim()) return;
-        if (modalType === 'activity') { if (formEnd && formEnd <= formStart) { setNotice('Jam selesai harus setelah jam mulai.'); return; } const a: Activity = { id: editId || uid(), title: formTitle, category: actCat, date: formDate, start: formStart, end: formEnd, place: actPlace, remind: actRemind, done: editId ? (activities.find(x => x.id === editId)?.done || false) : false }; const wasEdit = !!editId; setActivities(v => wasEdit ? v.map(x => x.id === a.id ? a : x) : [...v, a]); setShowModal(false); setFormTitle(''); setEditId(null); setNotice(wasEdit ? 'Kegiatan berhasil diubah.' : 'Kegiatan ditambahkan.' + (actRemind ? ' Pengingat aktif.' : '')); return; }
-        if (modalType === 'task') { const t: Task = { id: uid(), title: formTitle, course: formCourse, due: formDate, priority: formPriority, status: 'todo' }; setTasks(v => [t, ...v]); } else if (modalType === 'note') { const n: Note = { id: uid(), title: formTitle, course: formCourse, content: '', updated: 'Baru saja' }; setNotes(v => [n, ...v]); } else { if (formEnd <= formStart) { setNotice('Jam selesai harus setelah jam mulai.'); return; } if (editId) { const old = schedules.find(x => x.id === editId); const s: Schedule = { id: editId, title: formTitle, lecturer: formCourse, room: formRoom, day: formDay, start: formStart, end: formEnd, color: old?.color || '#6D93FF' }; setSchedules(v => v.map(x => x.id === editId ? s : x)); } else { const s: Schedule = { id: uid(), title: formTitle, lecturer: formCourse, room: formRoom, day: formDay, start: formStart, end: formEnd, color: '#6D93FF' }; setSchedules(v => [...v, s]); } } const wasEdit = !!editId; setShowModal(false); setFormTitle(''); setFormCourse(''); setFormRoom(''); setEditId(null); setNotice(wasEdit ? 'Jadwal berhasil diubah.' : 'Data berhasil ditambahkan.');
-    };
-    const toggleTask = async (id: string) => { const t = tasks.find(x => x.id === id); if (!t) return; const status = t.status === 'done' ? 'todo' : 'done'; setTasks(v => v.map(x => x.id === id ? { ...x, status } : x)); };
-    const deleteTask = async (id: string) => { setTasks(v => v.filter(x => x.id !== id)); };
-    const sendChat = async () => { if (!chatInput.trim() || chatLoading) return; const next = [...chat, { role: 'user' as const, content: chatInput }]; setChat(next); setChatInput(''); setChatLoading(true); try { const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next }) }); const data = await r.json(); setChat(v => [...v, { role: 'assistant', content: data.reply || data.error || 'Terjadi kesalahan.' }]); } catch { setChat(v => [...v, { role: 'assistant', content: 'Tidak dapat terhubung ke layanan AI.' }]); } finally { setChatLoading(false); } };
-    const exportBackup = () => { const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), schedules, tasks, notes, activities, fin: finRef.current }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'student-os-backup.json'; a.click(); URL.revokeObjectURL(a.href); };
-    const importBackup = (f?: File) => { if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(String(r.result)); if (d.tasks) setTasks(d.tasks); if (d.schedules) setSchedules(d.schedules); if (d.notes) setNotes(d.notes); if (d.activities) setActivities(d.activities); if (d.fin) { finRef.current = d.fin; setFinData(d.fin); setFinTick(n => n + 1); } setNotice('Backup berhasil dipulihkan ke tampilan ini.'); } catch { setNotice('File backup tidak valid.'); } }; r.readAsText(f); };
-    const openAdd = (type: 'task' | 'schedule' | 'note' | 'activity') => { setFormDate(lIso()); setActCat('Organisasi'); setActPlace(''); setActRemind(30); setModalType(type); setEditId(null); setCourseOther(false); setFormTitle(''); setFormCourse(''); setFormRoom(''); const d = new Date().getDay(); setFormDay(d >= 1 && d <= 6 ? d : 1); setFormStart('09:00'); setFormEnd('10:30'); setShowModal(true); };
-    const openEditSchedule = (s: Schedule) => { setModalType('schedule'); setEditId(s.id); setFormTitle(s.title); setFormCourse(s.lecturer); setFormRoom(s.room); setFormDay(s.day); setFormStart(s.start); setFormEnd(s.end); setShowModal(true); };
-    const calendarCells = () => { const first = new Date(month.getFullYear(), month.getMonth(), 1).getDay(); const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(); return [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)]; };
+import React, { useState, useEffect } from "react";
+import {
+  Home,
+  Timer,
+  GraduationCap,
+  Wallet,
+  FileEdit,
+  Play,
+  Pause,
+  RotateCcw,
+  CloudRain,
+  Sparkles,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  AlertTriangle,
+  Calendar,
+  TrendingUp,
+} from "lucide-react";
+import DashboardWorkspace from "@/components/DashboardWorkspace";
 
-    const [cloud, setCloud] = useState(false), [cloudReady, setCloudReady] = useState(false), [needPass, setNeedPass] = useState(false), [passInput, setPassInput] = useState(''), [finData, setFinData] = useState<any>(null), [finTick, setFinTick] = useState(0), [syncState, setSyncState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-    const finRef = useRef<any>(null);
-    const pc = () => { try { return localStorage.getItem('sos_pass') || '' } catch { return '' } };
-    const [docs, setDocs] = useState<{ key: string; name: string; size: number; at: string }[]>([]), [docBusy, setDocBusy] = useState(false);
-    const loadDocs = async () => { try { const r = await fetch('/api/files', { headers: { 'x-passcode': pc() } }); if (!r.ok) return; const j = await r.json(); if (j.enabled) setDocs(j.files || []); } catch { } };
-    const uploadFiles = async (list?: FileList | null) => { if (!list || !list.length) return; if (!cloud) { setNotice('Penyimpanan dokumen aktif setelah aplikasi berjalan di Netlify.'); return; } setDocBusy(true); let ok = 0; for (const f of Array.from(list)) { if (f.size > 5 * 1024 * 1024) { setNotice(f.name + ' lebih dari 5 MB, dilewati.'); continue; } try { const r = await fetch('/api/files', { method: 'POST', headers: { 'x-passcode': pc(), 'x-filename': encodeURIComponent(f.name), 'Content-Type': f.type || 'application/octet-stream' }, body: f }); if (r.ok) ok++; else setNotice('Gagal mengunggah ' + f.name); } catch { setNotice('Gagal mengunggah ' + f.name); } } setDocBusy(false); if (ok) setNotice(ok + ' dokumen berhasil diunggah.'); loadDocs(); };
-    const downloadDoc = async (d: { key: string; name: string }) => { try { const r = await fetch('/api/files?key=' + encodeURIComponent(d.key), { headers: { 'x-passcode': pc() } }); if (!r.ok) { setNotice('Gagal mengunduh file.'); return; } const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = d.name; a.click(); URL.revokeObjectURL(a.href); } catch { setNotice('Gagal mengunduh file.'); } };
-    const deleteDoc = async (d: { key: string }) => { setDocs(v => v.filter(x => x.key !== d.key)); try { await fetch('/api/files?key=' + encodeURIComponent(d.key), { method: 'DELETE', headers: { 'x-passcode': pc() } }); } catch { } };
-    useEffect(() => { if (cloud && cloudReady) loadDocs(); }, [cloud, cloudReady]);
-    const loadCloud = async () => { try { const r = await fetch('/api/data', { headers: { 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) return; const j = await r.json(); if (!j.enabled) return; setNeedPass(false); setCloud(true); if (j.data) { if (j.data.tasks) setTasks(j.data.tasks); if (j.data.schedules) setSchedules(j.data.schedules); if (j.data.notes) setNotes(j.data.notes); if (j.data.activities) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloudReady(true); } catch { } };
-    useEffect(() => { loadCloud(); }, []);
-    useEffect(() => { if (!cloud || !cloudReady) return; setSyncState('saving'); const id = setTimeout(async () => { try { const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-passcode': pc() }, body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }) }); setSyncState(r.ok ? 'saved' : 'error'); } catch { setSyncState('error'); } }, 900); return () => clearTimeout(id); }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
-    return <div className="app-shell">
-        <aside className={`sidebar ${mobileNav ? 'show' : ''}`}><div className="brand"><div className="brand-mark"><GraduationCap size={23} /></div><div><b>Student OS</b><small>Your Academic Life, Organized.</small></div><button className="icon-btn mobile-close" onClick={() => setMobileNav(false)}><X size={18} /></button></div><nav>{nav.map(([label, Icon]) => <button key={label} className={`nav-item ${page === label ? 'active' : ''}`} onClick={() => { setPage(label); setMobileNav(false); }}><Icon size={18} /><span>{label}</span>{label === 'Tugas & Deadline' && pending > 0 && <i>{pending}</i>}{label === 'Notifikasi' && notifs.length > 0 && <i>{notifs.length}</i>}</button>)}</nav><div className="sidebar-bottom"><div className="upgrade-card"><b><Crown size={17} /> Upgrade ke Pro</b><p>Dapatkan fitur premium untuk produktivitas maksimal!</p><button onClick={() => setNotice('Paket Pro belum tersedia di versi demo.')}>Upgrade Sekarang <ChevronRight size={14} /></button></div><div className="profile-mini"><div className="avatar">S</div><div className="profile-copy"><b>Romo acuu</b><small>Mahasiswa</small></div><button className="icon-btn" title="Pengaturan" onClick={() => setPage('Pengaturan')}><MoreHorizontal size={18} /></button></div></div></aside>
-        {mobileNav && <div className="scrim" onClick={() => setMobileNav(false)} />}
-        <main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div className="searchbox"><Search size={18} /><input placeholder="Cari jadwal, tugas, atau catatan..." value={query} onChange={e => setQuery(e.target.value)} /><kbd>Ctrl + K</kbd></div><div className="top-actions"><Clock /><button className="icon-btn notification-btn" onClick={() => setPage('Notifikasi')}><Bell size={20} />{notifs.length > 0 && <em className="badge">{notifs.length}</em>}</button><span className="vsep" /><button className="icon-btn" title="Tema gelap"><Moon size={19} /></button><span className="vsep" /><div className="top-avatar">{'A'}</div><ChevronDown size={14} /></div></header>
-            <div className="content">
-                {page === 'Dashboard' && <Dash name="Romo acuu" schedules={schedules} tasks={tasks} setPage={setPage} openAdd={openAdd} />}
-                {page === 'Jadwal Kuliah' && <><PageTitle eyebrow="ACADEMIC SCHEDULE" title="Jadwal Kuliah" desc="Atur jadwal perkuliahan dan aktivitas kelasmu." action={<button className="primary" onClick={() => openAdd('schedule')}><Plus size={17} /> Tambah jadwal</button>} /><div className="panel"><div className="week-strip">{days.slice(1).map((d, i) => <div key={d} className={today.getDay() === (i + 1) ? 'day-pill selected' : 'day-pill'}><small>{d.slice(0, 3)}</small><b>{i + 1 + 1}</b></div>)}</div>{days.slice(1).map((d, i) => { const list = schedules.filter(s => s.day === i + 1).sort((a, b) => a.start.localeCompare(b.start)); return <div className="day-group" key={d}><h3>{d}</h3>{list.length ? list.map(s => <div className="schedule-row large" key={s.id}><div className="time-col"><b>{s.start}</b><small>{s.end}</small></div><div className="schedule-stripe" style={{ background: s.color }} /><div className="schedule-info"><b>{s.title}</b><small>{s.lecturer} · {s.room}</small></div><button className="icon-btn" title="Ubah hari & jam" onClick={() => openEditSchedule(s)}><SquarePen size={16} /></button><button className="icon-btn" onClick={() => { setSchedules(v => v.filter(x => x.id !== s.id)); }}><Trash2 size={16} /></button></div>) : <p className="muted-empty">Belum ada jadwal.</p>}</div> })}</div></>}
-                {page === 'Jadwal Kegiatan' && (() => {
-                    const today = lIso(); const sorted = [...activities].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)); const up = sorted.filter(a => !a.done && a.date >= today), past = sorted.filter(a => a.done || a.date < today).reverse(); const groups = Array.from(new Set(up.map(a => a.date)));
-                    const row = (a: Activity) => <div className="schedule-row large" key={a.id} style={a.done ? { opacity: .55 } : undefined}><button className={`task-check ${a.done ? 'checked' : ''}`} title="Tandai selesai" onClick={() => setActivities(v => v.map(x => x.id === a.id ? { ...x, done: !x.done } : x))}>{a.done && <Check size={12} />}</button><div className="time-col"><b>{a.start}</b><small>{a.end}</small></div><div className="schedule-stripe" style={{ background: actCats[a.category] || '#91a0b8' }} /><div className="schedule-info"><b style={a.done ? { textDecoration: 'line-through' } : undefined}>{a.title}</b><small>{a.category}{a.place ? ' · ' + a.place : ''}{a.remind ? ' · 🔔 ' + (remindOpts.find(o => o[0] === a.remind)?.[1] || '') : ''}</small></div><button className="icon-btn" title="Ubah" onClick={() => openEditActivity(a)}><SquarePen size={16} /></button><button className="icon-btn" title="Hapus" onClick={() => setActivities(v => v.filter(x => x.id !== a.id))}><Trash2 size={16} /></button></div>;
-                    return <><PageTitle eyebrow="PERSONAL AGENDA" title="Jadwal Kegiatan" desc="Atur kegiatan di luar kuliah: organisasi, olahraga, belajar kelompok, dan lainnya." action={<button className="primary" onClick={() => openAdd('activity')}><Plus size={17} /> Tambah kegiatan</button>} /><div className="panel">{groups.length ? groups.map(g => <div className="day-group" key={g}><h3>{dayLabel(g)}</h3>{up.filter(a => a.date === g).map(row)}</div>) : <div className="empty-state">Belum ada kegiatan mendatang. Klik "Tambah kegiatan" untuk membuat jadwal.</div>}{past.length > 0 && <div className="day-group"><h3>Selesai / sudah lewat</h3>{past.map(row)}</div>}</div></>;
-                })()}
-                {page === 'Kalender Akademik' && <><PageTitle eyebrow="PLAN YOUR SEMESTER" title="Kalender Akademik" desc="Lihat jadwal, tenggat tugas, dan agenda penting dalam satu kalender." /><div className="panel calendar-panel"><div className="calendar-head"><div><h2>{month.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</h2><p>Kalender akademik personal</p></div><div className="calendar-nav"><button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft /></button><button className="icon-btn" onClick={() => setMonth(new Date())}>Hari ini</button><button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight /></button></div></div><div className="calendar-grid">{['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(d => <b className="weekday" key={d}>{d}</b>)}{calendarCells().map((n, i) => { const date = n ? new Date(month.getFullYear(), month.getMonth(), n) : null; const iso = date?.toISOString().slice(0, 10); const hasTask = tasks.some(t => t.due === iso && t.status !== 'done'); return <div className={`calendar-cell ${n && date?.toDateString() === today.toDateString() ? 'today' : ''}`} key={i}>{n && <><span>{n}</span>{hasTask && <i />}</>}</div> })}</div><div className="calendar-legend"><span><i className="legend-blue" /> Hari ini</span><span><i className="legend-violet" /> Deadline tugas</span></div></div></>}
-                {page === 'Tugas & Deadline' && <><PageTitle eyebrow="TASK MANAGEMENT" title="Tugas & Deadline" desc="Kelola pekerjaan, tentukan prioritas, dan selesaikan tepat waktu." action={<button className="primary" onClick={() => openAdd('task')}><Plus size={17} /> Tambah tugas</button>} /><div className="stat-grid compact"><Stat icon={<ListIcon />} label="Semua tugas" value={tasks.length} tone="blue" /><Stat icon={<Clock3 />} label="Belum dikerjakan" value={tasks.filter(t => t.status === 'todo').length} tone="orange" /><Stat icon={<Activity />} label="Sedang dikerjakan" value={tasks.filter(t => t.status === 'doing').length} tone="violet" /><Stat icon={<CheckCircle2 />} label="Selesai" value={completed} tone="green" /></div><div className="task-list panel">{filteredTasks.map(t => <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={deleteTask} />)}{!filteredTasks.length && <Empty text="Belum ada tugas yang cocok." />}</div></>}
-                {page === 'Catatan Digital' && <><PageTitle eyebrow="YOUR KNOWLEDGE SPACE" title="Catatan Digital" desc="Simpan ide, materi, dan rangkuman kuliah di satu tempat." action={<button className="primary" onClick={() => openAdd('note')}><Plus size={17} /> Catatan baru</button>} /><div className="notes-grid">{notes.map(n => <article className="note-card" key={n.id}><div className="note-top"><span className="soft-chip">{n.course || 'Umum'}</span><button className="icon-btn" onClick={() => setNotes(v => v.filter(x => x.id !== n.id))}><Trash2 size={15} /></button></div><input className="note-title" value={n.title} onChange={e => setNotes(v => v.map(x => x.id === n.id ? { ...x, title: e.target.value } : x))} /><textarea value={n.content} placeholder="Mulai tulis catatanmu di sini..." onChange={e => setNotes(v => v.map(x => x.id === n.id ? { ...x, content: e.target.value, updated: 'Belum disinkronkan' } : x))} /><small>{n.updated}</small></article>)}<button className="note-card new-note" onClick={() => openAdd('note')}><Plus size={24} /><b>Buat catatan baru</b><small>Tuangkan ide dan materi kuliahmu</small></button></div></>}
-                {page === 'Dokumen' && <><PageTitle eyebrow="ACADEMIC LIBRARY" title="Dokumen & Materi" desc="Simpan file kuliah agar materi selalu mudah ditemukan." action={<button className="primary" onClick={() => fileRef.current?.click()}><Upload size={17} /> Upload dokumen</button>} /><input ref={fileRef} type="file" hidden multiple onChange={e => { uploadFiles(e.target.files); e.target.value = ''; }} /><div className="upload-zone" onClick={() => fileRef.current?.click()}><div className="upload-icon"><Cloud size={28} /></div><h3>Tarik file ke sini atau klik untuk upload</h3><p>PDF, DOCX, PPTX, XLSX, JPG, PNG · Maksimal mengikuti batas storage</p><button className="secondary" disabled={docBusy}>{docBusy ? 'Mengunggah…' : 'Pilih file'}</button></div>{docs.length > 0 && <div className="panel" style={{ marginTop: 15 }}>{docs.map(d => <div className="schedule-row" key={d.key}><FileText size={18} /><div className="schedule-info"><b>{d.name}</b><small>{d.size >= 1048576 ? (d.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(d.size / 1024)) + ' KB'}{d.at ? ' · ' + new Date(d.at).toLocaleDateString('id-ID') : ''}</small></div><button className="icon-btn" title="Unduh" onClick={() => downloadDoc(d)}><ArrowDownToLine size={16} /></button><button className="icon-btn" title="Hapus" onClick={() => deleteDoc(d)}><Trash2 size={16} /></button></div>)}</div>}<div className="panel info-panel"><FolderOpen size={21} /><div><b>Penyimpanan dokumen di Netlify</b><p>File disimpan di Netlify Blobs (maks. 5 MB per file) dan dilindungi kode akses.</p></div></div></>}
-                {page === 'Keuangan' && <Finance notify={setNotice} cloud={cloud} cloudReady={cloudReady} initial={finData} onChange={d => { finRef.current = d; setFinTick(n => n + 1); }} />}
-                {page === 'Ujian' && <><PageTitle eyebrow="EXAM PREPARATION" title="Persiapan Ujian" desc="Rencanakan persiapan ujian dan pantau kesiapan setiap mata kuliah." action={<button className="primary" onClick={() => openAdd('task')}><Plus size={17} /> Tambah agenda</button>} /><div className="panel exam-empty"><div className="empty-icon"><GraduationCap size={28} /></div><h3>Persiapkan ujian dengan terencana</h3><p>Tambahkan agenda ujian sebagai event kalender atau tugas belajar, lalu buat rangkuman dan kuis latihan dengan AI Assistant.</p><button className="secondary" onClick={() => setPage('AI Assistant')}>Buka AI Assistant <Sparkles size={15} /></button></div></>}
-                {page === 'Focus Mode' && <><PageTitle eyebrow="DEEP WORK" title="Focus Mode" desc="Kurangi distraksi dan bangun sesi belajar yang konsisten." /><div className="focus-layout"><div className="panel focus-main"><div className="focus-tabs">{(['focus', 'short', 'long'] as const).map((m) => <button className={focusMode === m ? 'selected' : ''} key={m} onClick={() => { setFocusMode(m); setFocusRunning(false); setFocusSeconds(m === 'focus' ? 1500 : m === 'short' ? 300 : 900); }}>{m === 'focus' ? 'Fokus' : m === 'short' ? 'Istirahat pendek' : 'Istirahat panjang'}</button>)}</div><div className="timer-ring"><div><strong>{String(Math.floor(focusSeconds / 60)).padStart(2, '0')}:{String(focusSeconds % 60).padStart(2, '0')}</strong><small>{focusRunning ? 'SEDANG BERJALAN' : 'SIAP MEMULAI'}</small></div></div><input className="focus-label" value={focusLabel} onChange={e => setFocusLabel(e.target.value)} /><div className="timer-actions"><button className="primary" onClick={() => setFocusRunning(!focusRunning)}>{focusRunning ? 'Pause' : 'Mulai fokus'} <Timer size={16} /></button><button className="secondary" onClick={() => { setFocusRunning(false); setFocusSeconds(focusMode === 'focus' ? 1500 : focusMode === 'short' ? 300 : 900); }}>Reset</button></div><p className="muted-center">Tips: jauhkan ponsel, tutup tab yang tidak diperlukan, dan fokus pada satu tujuan.</p></div><div className="panel focus-side"><div className="focus-icon"><Target /></div><h3>Target sesi ini</h3><p>Selesaikan satu pekerjaan penting sebelum berpindah ke aktivitas lain.</p><div className="focus-tip"><b>Metode Pomodoro</b><span>25 menit fokus · 5 menit istirahat</span></div><div className="focus-tip"><b>Jaga konsistensi</b><span>Mulai dari sesi kecil dan tingkatkan bertahap.</span></div></div></div></>}
-                {page === 'AI Assistant' && <><PageTitle eyebrow="YOUR STUDY COMPANION" title="AI Assistant" desc="Teman belajar untuk memahami materi dan menyusun strategi akademik." /><div className="chat-panel panel"><div className="chat-head"><div className="ai-avatar"><Sparkles /></div><div><b>Student OS AI</b><small><span /> Asisten akademik siap membantu</small></div><span className="soft-chip">AI POWERED</span></div><div className="chat-messages">{chat.map((m, i) => <div className={`chat-message ${m.role}`} key={i}><div className="chat-bubble">{m.content}</div></div>)}{chatLoading && <div className="chat-message assistant"><div className="chat-bubble">Sedang berpikir…</div></div>}</div><div className="prompt-chips">{['Rangkum materi ini', 'Buatkan 5 soal latihan', 'Susun jadwal belajar', 'Jelaskan konsep sulit'].map(x => <button key={x} onClick={() => setChatInput(x)}>{x}</button>)}</div><div className="chat-compose"><input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendChat()} placeholder="Tanyakan sesuatu tentang materi kuliah..." /><button className="primary send-btn" onClick={sendChat} disabled={chatLoading}><Send size={17} /></button></div><p className="ai-disclaimer">Periksa kembali informasi penting dan gunakan AI sebagai pendamping belajar.</p></div></>}
-                {page === 'Statistik' && <><PageTitle eyebrow="YOUR PROGRESS" title="Statistik Produktivitas" desc="Kenali pola belajarmu dan evaluasi perkembangan akademik." /><div className="stat-grid"><Stat icon={<CheckCircle2 />} label="Tugas selesai" value={completed} tone="green" /><Stat icon={<Clock3 />} label="Tugas aktif" value={pending} tone="orange" /><Stat icon={<TrendingUp />} label="Penyelesaian" value={`${tasks.length ? Math.round(completed / tasks.length * 100) : 0}%`} tone="blue" /><Stat icon={<Zap />} label="Konsistensi" value="—" change="Data sesi fokus akan tampil di sini" tone="violet" /></div><div className="panel analytics-panel"><div className="panel-head"><div><h3>Aktivitas belajar</h3><p>Visualisasi contoh aktivitas mingguan</p></div><span className="soft-chip">Minggu ini</span></div><div className="mini-chart tall">{['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d, i) => <div className="bar-col" key={d}><b>{[2, 4, 3, 5, 3, 2, 1][i]}j</b><div className="bar-track"><div className="bar-fill" style={{ height: `${[40, 75, 55, 95, 60, 35, 20][i]}%` }} /></div><small>{d}</small></div>)}</div><p className="chart-note">Grafik ilustrasi. Statistik waktu belajar aktual akan dihitung dari sesi Focus Mode yang tersimpan.</p></div></>}
-                {page === 'Notifikasi' && <><PageTitle eyebrow="STAY ON TRACK" title="Notifikasi" desc="Pengingat kuliah, kegiatan, dan deadline yang akan datang." action={notifPerm === 'default' ? <button className="primary" onClick={enableNotif}><Bell size={16} /> Aktifkan notifikasi browser</button> : <span className="soft-chip">{notifPerm === 'granted' ? 'Notifikasi browser aktif' : notifPerm === 'denied' ? 'Notifikasi diblokir browser' : 'Tidak didukung'}</span>} /><div className="panel notification-list">{notifs.length ? notifs.map(n => <div className="notification-item" key={n.id}><div className={`notification-icon ${n.kind === 'task' ? 'orange' : n.kind === 'act' ? 'blue' : 'violet'}`}>{n.kind === 'task' ? <AlarmClock /> : n.kind === 'act' ? <CalendarDays /> : <BookOpen />}</div><div><b>{n.title}</b><p>{n.desc}</p><small>{n.kind === 'task' ? 'Tugas' : n.kind === 'act' ? 'Kegiatan' : 'Kuliah'}</small></div></div>) : <div className="empty-state">Tidak ada pengingat saat ini. Semua aman ✨</div>}</div><p className="settings-desc" style={{ marginTop: 12 }}>Pengingat muncul selama aplikasi terbuka di browser (kegiatan sesuai pengaturan pengingatnya, kuliah 15 menit sebelum mulai).</p></>}
-                {page === 'Pengaturan' && <><PageTitle eyebrow="PREFERENCES" title="Pengaturan" desc="Kelola akun, data, dan preferensi Student OS." /><div className="settings-grid"><section className="panel settings-section"><h3>Penyimpanan</h3><div className="setting-row"><div><b>Netlify Blobs</b><p>{cloud ? 'Aktif: jadwal, tugas, catatan, keuangan, dan dokumen tersimpan di Netlify.' : 'Belum aktif. Penyimpanan cloud menyala otomatis setelah aplikasi berjalan di Netlify.'}</p></div><span className="soft-chip">{cloud ? 'Cloud' : 'Lokal'}</span></div></section><section className="panel settings-section"><h3>Backup & Restore</h3><p className="settings-desc">Ekspor data jadwal, tugas, catatan, kegiatan, dan keuangan ke file JSON. Simpan backup di tempat aman.</p><div className="button-row"><button className="primary" onClick={exportBackup}><ArrowDownToLine size={16} /> Backup data</button><button className="secondary" onClick={() => document.getElementById('backup-file')?.click()}><ArrowUpFromLine size={16} /> Restore</button><input id="backup-file" type="file" accept="application/json" hidden onChange={e => importBackup(e.target.files?.[0])} /></div></section><section className="panel settings-section"><h3>Tampilan</h3><div className="setting-row"><div><b>Dark Premium</b><p>Tema gelap aktif dengan aksen biru dan ungu.</p></div><span className="soft-chip">Aktif</span></div></section><section className="panel settings-section"><h3>Integrasi</h3><div className="setting-row"><div><b>Netlify Blobs</b><p>Penyimpanan data dan file.</p></div><span className={`status-dot ${cloud ? 'online' : ''}`} /></div><div className="setting-row"><div><b>OpenAI API</b><p>Asisten AI membutuhkan API key di server.</p></div><span className="soft-chip">Server-side</span></div></section></div></>}
-            </div><footer className="footer"><span>© 2026 Student OS</span><span>Made for your academic journey <span className="footer-star">✦</span></span></footer></main>
-        {showModal && <div className="modal-backdrop" onClick={() => setShowModal(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">QUICK CREATE</span><h2>{modalType === 'task' ? 'Tambah tugas' : modalType === 'schedule' ? (editId ? 'Ubah jadwal kuliah' : 'Tambah jadwal kuliah') : modalType === 'activity' ? (editId ? 'Ubah kegiatan' : 'Tambah kegiatan') : 'Buat catatan baru'}</h2></div><button className="icon-btn" onClick={() => setShowModal(false)}><X /></button></div><label>Nama / Judul</label><input autoFocus value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder={modalType === 'schedule' ? 'Contoh: Algoritma & Pemrograman' : modalType === 'activity' ? 'Contoh: Rapat organisasi' : 'Masukkan judul...'} />{modalType === 'activity' ? <><label>Kategori</label><select value={actCat} onChange={e => setActCat(e.target.value)}>{Object.keys(actCats).map(c => <option key={c} value={c}>{c}</option>)}</select><label>Tanggal</label><input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} /><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><div><label>Jam mulai</label><input type="time" value={formStart} onChange={e => setFormStart(e.target.value)} /></div><div><label>Jam selesai</label><input type="time" value={formEnd} onChange={e => setFormEnd(e.target.value)} /></div></div><label>Tempat</label><input value={actPlace} onChange={e => setActPlace(e.target.value)} placeholder="Contoh: Aula kampus" /><label>Pengingat</label><select value={actRemind} onChange={e => setActRemind(Number(e.target.value))}>{remindOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></> : <><label>{modalType === 'schedule' ? 'Nama dosen' : modalType === 'note' ? 'Kategori / Mata kuliah' : 'Mata kuliah'}</label>{modalType === 'schedule' ? <input value={formCourse} onChange={e => setFormCourse(e.target.value)} placeholder="Contoh: Dr. Budi Santoso" /> : courseOptions.length ? <><select value={courseOther ? '__other' : formCourse} onChange={e => { if (e.target.value === '__other') { setCourseOther(true); setFormCourse(''); } else { setCourseOther(false); setFormCourse(e.target.value); } }}><option value="">Pilih mata kuliah</option>{courseOptions.map(c => <option key={c} value={c}>{c}</option>)}<option value="__other">Lainnya (ketik sendiri)</option></select>{courseOther && <input style={{ marginTop: 8 }} autoFocus value={formCourse} onChange={e => setFormCourse(e.target.value)} placeholder="Ketik nama mata kuliah" />}</> : <input value={formCourse} onChange={e => setFormCourse(e.target.value)} placeholder="Contoh: Algoritma & Pemrograman" />}{modalType === 'schedule' && <><label>Hari</label><select value={formDay} onChange={e => setFormDay(Number(e.target.value))}>{days.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><div><label>Jam mulai</label><input type="time" value={formStart} onChange={e => setFormStart(e.target.value)} /></div><div><label>Jam selesai</label><input type="time" value={formEnd} onChange={e => setFormEnd(e.target.value)} /></div></div><label>Ruangan</label><input value={formRoom} onChange={e => setFormRoom(e.target.value)} placeholder="Contoh: Lab Komputer 2" /></>}</>}{modalType === 'task' && <><label>Deadline</label><input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} /><label>Prioritas</label><select value={formPriority} onChange={e => setFormPriority(e.target.value as any)}><option value="low">Rendah</option><option value="medium">Sedang</option><option value="high">Tinggi</option></select></>}<div className="modal-actions"><button className="secondary" onClick={() => setShowModal(false)}>Batal</button><button className="primary" onClick={addItem}>Simpan <Check size={16} /></button></div></div></div>}
-        {needPass && <div className="modal-backdrop"><div className="modal"><div className="modal-head"><div><span className="eyebrow">PRIVATE WORKSPACE</span><h2>Masukkan kode akses</h2></div></div><p className="settings-desc">Data tersimpan di cloud Netlify dan dilindungi kode akses (APP_PASSCODE).</p><label>Kode akses</label><input type="password" value={passInput} onChange={e => setPassInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { try { localStorage.setItem('sos_pass', passInput) } catch { } loadCloud(); } }} /><div className="modal-actions"><button className="primary" onClick={() => { try { localStorage.setItem('sos_pass', passInput) } catch { } loadCloud(); }}>Buka</button></div></div></div>}
-        {cloud && <div className="sync-chip">{{ idle: '☁ Cloud aktif', saving: '☁ Menyimpan…', saved: '☁ Tersimpan', error: '⚠ Gagal menyimpan' }[syncState]}</div>}
-        {notice && <div className="toast"><CheckCircle2 size={17} />{notice}<button onClick={() => setNotice('')}><X size={15} /></button></div>}
-    </div>
+export default function DashboardPage() {
+  return (
+    <main className="space-y-6 p-6">
+      {/* Header sapaan & 4 kartu statistik atas (Mata Kuliah, Tugas Aktif, Tugas Selesai, Produktivitas) */}
+      {/* ... */}
+
+      {/* Area 5 Fitur Bergantian */}
+      <DashboardWorkspace />
+    </main>
+  );
 }
-function Stat({ icon, label, value, change, tone }: { icon: any; label: string; value: any; change?: string; tone: string }) { return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div><span>{label}</span><strong>{value}</strong><small>{change || 'Data akademik'}</small></div></div> }
-function TaskRow({ task, onToggle, onDelete }: { task: Task; onToggle: (id: string) => void; onDelete: (id: string) => void }) { return <div className={`task-row ${task.status === 'done' ? 'is-done' : ''}`}><button className={`task-check ${task.status === 'done' ? 'checked' : ''}`} onClick={() => onToggle(task.id)}>{task.status === 'done' && <Check size={13} />}</button><div className="task-copy"><b>{task.title}</b><small>{task.course || 'Umum'} · {task.due ? new Date(task.due + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : 'Tanpa deadline'}</small></div><span className={`priority ${task.priority}`}>{task.priority === 'high' ? 'Tinggi' : task.priority === 'medium' ? 'Sedang' : 'Rendah'}</span><button className="icon-btn task-delete" onClick={() => onDelete(task.id)}><Trash2 size={15} /></button></div> }
-function PageTitle({ eyebrow, title, desc, action }: { eyebrow: string; title: string; desc: string; action?: any }) { return <div className="page-title"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>{action}</div> }
-function Empty({ text }: { text: string }) { return <div className="empty-state"><CircleHelp size={20} />{text}</div> }
-function ClipboardIcon() { return <FileText /> } function ListIcon() { return <Archive /> }
+type ModeId = "ringkasan" | "focus" | "akademik" | "keuangan" | "catatan";
 
-function Clock() { const [n, setN] = useState(new Date()); useEffect(() => { const i = setInterval(() => setN(new Date()), 1000); return () => clearInterval(i) }, []); return <div className="clock"><Clock3 size={26} /><div><b>{n.toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':')}</b><small>{n.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</small></div></div> }
-const toMin = (s: string) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
-function Spark({ c }: { c: string }) { return <svg className="spark" viewBox="0 0 120 50" preserveAspectRatio="none"><defs><linearGradient id={'g' + c.slice(1)} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c} stopOpacity=".35" /><stop offset="1" stopColor={c} stopOpacity="0" /></linearGradient></defs><path d="M0 44 C25 42 40 46 60 36 S95 30 120 8 V50 H0Z" fill={'url(#g' + c.slice(1) + ')'} /><path d="M0 44 C25 42 40 46 60 36 S95 30 120 8" fill="none" stroke={c} strokeWidth="2" /></svg> }
-function Dash({ name, schedules, tasks, setPage, openAdd }: { name: string; schedules: Schedule[]; tasks: Task[]; setPage: (p: string) => void; openAdd: (t: 'task' | 'schedule' | 'note') => void }) {
-    const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), [cal, setCal] = useState(new Date());
-    const greeting = now.getHours() < 11 ? 'Selamat pagi' : now.getHours() < 15 ? 'Selamat siang' : now.getHours() < 18 ? 'Selamat sore' : 'Selamat malam';
-    const list = schedules.filter(s => s.day === now.getDay()).sort((a, b) => a.start.localeCompare(b.start));
-    const active = tasks.filter(t => t.status !== 'done'), done = tasks.length - active.length;
-    const upcoming = [...active].sort((a, b) => a.due.localeCompare(b.due)).slice(0, 3);
-    const courses = new Set(schedules.map(s => s.title)).size, prod = tasks.length ? Math.round(done / tasks.length * 100) : 0;
-    const stats = [[BookOpen, 'Mata Kuliah', courses, '+0', '#3b82f6', 'blue'], [ClipboardList, 'Tugas Aktif', active.length, '+1', '#a078ff', 'violet'], [CheckCircle2, 'Tugas Selesai', done, '+2', '#22d3a0', 'green'], [Target, 'Produktivitas', prod + '%', '+5%', '#f4a24a', 'orange']] as const;
-    const vals = [62, 78, 68, 83, 68, 74, 92], pts = vals.map((v, i) => [30 + i * (560 / 6), 150 - v * 1.3] as const);
-    const path = pts.map((p, i) => i ? `C${(pts[i - 1][0] + p[0]) / 2} ${pts[i - 1][1]} ${(pts[i - 1][0] + p[0]) / 2} ${p[1]} ${p[0]} ${p[1]}` : `M${p[0]} ${p[1]}`).join(' ');
-    const first = new Date(cal.getFullYear(), cal.getMonth(), 1), offset = (first.getDay() + 6) % 7, count = new Date(cal.getFullYear(), cal.getMonth() + 1, 0).getDate();
-    const cells = [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
-    const dueSet = new Set(active.map(t => t.due));
-    const tools = [[ClipboardList, 'Tambah Tugas', () => openAdd('task')], [SquarePen, 'Buat Catatan', () => openAdd('note')], [Timer, 'Pomodoro Timer', () => setPage('Focus Mode')], [Bot, 'AI Assistant', () => setPage('AI Assistant')], [Upload, 'Upload Dokumen', () => setPage('Dokumen')], [CalendarDays, 'Lihat Kalender', () => setPage('Kalender Akademik')]] as const;
-    const dl = (d: string) => { const n = Math.round((new Date(d + 'T00:00:00').getTime() - new Date(now.toDateString()).getTime()) / 86400000); return n <= 0 ? ['Hari Ini', 'red'] : n === 1 ? ['Besok', 'amber'] : [n + ' Hari Lagi', 'blue'] };
-    return <div className="dash">
-        <div className="d-hero"><div><h1><span className="wave">👋</span> {greeting}, <em>{name}!</em></h1><p>Semoga harimu penuh semangat untuk belajar dan meraih prestasi ✨</p></div><blockquote className="quote">“Belajar hari ini,<br />untuk masa depan yang lebih baik.”</blockquote></div>
-        <div className="d-stats">{stats.map(([I, l, v, c, col, t]) => <div className={'d-stat ' + t} key={l}><div className="d-ico"><I size={28} /></div><div><span>{l}</span><strong>{v} <small>↑ {c}</small></strong></div><Spark c={col} /></div>)}</div>
-        <div className="d-row1">
-            <section className="d-panel"><div className="d-head"><h3><CalendarDays size={20} /> Jadwal Hari Ini</h3><button onClick={() => setPage('Jadwal Kuliah')}>Lihat Semua →</button></div><div className="timeline">{list.length ? list.map(s => { const st = nm > toMin(s.end) ? 0 : nm >= toMin(s.start) ? 1 : 2; return <div className="tl-item" key={s.id}><i style={{ background: s.color }} /><span className="tl-time">{s.start} – {s.end}</span><div className="tl-body"><b>{s.title}</b><small>👤 {s.lecturer} &nbsp; ▫ {s.room}</small></div><em className={'pill p' + st}>{['Selesai ✓', 'Berlangsung', 'Mendatang'][st]}</em></div> }) : <div className="empty-state">Tidak ada kuliah hari ini.</div>}</div></section>
-            <section className="d-panel"><div className="d-head"><h3><CheckCircle2 size={20} className="g" /> Deadline Terdekat</h3><button onClick={() => setPage('Tugas & Deadline')}>Lihat Semua →</button></div>{upcoming.map((t, i) => { const [l, c] = dl(t.due); return <div className="dl-item" key={t.id}><div className={'dl-ico i' + i}><FileText size={22} /></div><div><em className={'tag ' + c}>{l}</em><b>{t.title}</b><small>Mata Kuliah: {t.course}</small></div><span className={'dl-time ' + c}>◷ 23:59</span></div> })}{!upcoming.length && <div className="empty-state">Tidak ada deadline. Hebat!</div>}</section>
-            <section className="d-panel"><div className="d-head"><h3><CalendarDays size={20} /> Kalender Akademik</h3><span className="nav2"><button onClick={() => setCal(new Date(cal.getFullYear(), cal.getMonth() - 1, 1))}><ChevronLeft size={16} /></button><button onClick={() => setCal(new Date(cal.getFullYear(), cal.getMonth() + 1, 1))}><ChevronRight size={16} /></button></span></div><div className="mc-title">{cal.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</div><div className="mc-grid">{['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(d => <b key={d}>{d}</b>)}{cells.map((n, i) => { const iso = n ? new Date(Date.UTC(cal.getFullYear(), cal.getMonth(), n)).toISOString().slice(0, 10) : ''; const isT = n && new Date(cal.getFullYear(), cal.getMonth(), n).toDateString() === now.toDateString(); return <span key={i} className={isT ? 'today' : ''}>{n}{n && dueSet.has(iso) && <u />}</span> })}</div></section>
+interface TabItem {
+  id: ModeId;
+  label: string;
+  shortcut: string;
+  icon: React.ReactNode;
+}
+
+const TABS: TabItem[] = [
+  { id: "ringkasan", label: "Ringkasan Harian", shortcut: "Alt+1", icon: <Home className="w-4 h-4" /> },
+  { id: "focus", label: "Focus & AI Assistant", shortcut: "Alt+2", icon: <Timer className="w-4 h-4" /> },
+  { id: "akademik", label: "Akademik & IPK", shortcut: "Alt+3", icon: <GraduationCap className="w-4 h-4" /> },
+  { id: "keuangan", label: "Keuangan & Statistik", shortcut: "Alt+4", icon: <Wallet className="w-4 h-4" /> },
+  { id: "catatan", label: "Catatan & Refleksi", shortcut: "Alt+5", icon: <FileEdit className="w-4 h-4" /> },
+];
+
+export default function DashboardWorkspace() {
+  const [activeTab, setActiveTab] = useState<ModeId>("ringkasan");
+
+  // 1. Restore tab terakhir & pasang keyboard shortcut Alt + 1..5
+  useEffect(() => {
+    const saved = localStorage.getItem("student_os_active_tab") as ModeId | null;
+    if (saved && TABS.some((t) => t.id === saved)) {
+      setActiveTab(saved);
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && ["1", "2", "3", "4", "5"].includes(e.key)) {
+        e.preventDefault();
+        const index = Number(e.key) - 1;
+        handleSelectTab(TABS[index].id);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  const handleSelectTab = (id: ModeId) => {
+    setActiveTab(id);
+    localStorage.setItem("student_os_active_tab", id);
+  };
+
+  return (
+    <div className="w-full space-y-5 text-slate-100">
+      {/* Segmented Pill Mode Switcher Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/20 bg-[#0f1326]/90 p-2 backdrop-blur-md">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => handleSelectTab(tab.id)}
+                className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                  isActive
+                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/30"
+                    : "text-slate-400 hover:bg-white/5 hover:text-slate-200"
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="d-row2">
-            <section className="d-panel"><div className="d-head"><h3><TrendingUp size={20} /> Statistik Produktivitas</h3><span className="seg"><b>7D</b><i>30D</i><i>90D</i></span></div><svg viewBox="0 0 620 200" className="chart"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4f7cff" stopOpacity=".5" /><stop offset="1" stopColor="#4f7cff" stopOpacity="0" /></linearGradient></defs>{[0, 25, 50, 75, 100].map(v => <g key={v}><line x1="30" x2="600" y1={150 - v * 1.3} y2={150 - v * 1.3} stroke="#26324d" strokeDasharray="3 4" /><text x="0" y={154 - v * 1.3} fill="#91a0b8" fontSize="11">{v}%</text></g>)}<path d={path + ` L${pts[6][0]} 150 L30 150Z`} fill="url(#cg)" /><path d={path} fill="none" stroke="#5b8cff" strokeWidth="2.5" />{pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="4" fill="#cfe0ff" stroke="#5b8cff" />)}<g><rect x={pts[6][0] - 24} y={pts[6][1] - 34} width="48" height="22" rx="8" fill="#1a2440" stroke="#3b4f86" /><text x={pts[6][0]} y={pts[6][1] - 19} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="700">{vals[6]}%</text></g>{['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d, i) => <text key={d} x={pts[i][0]} y="178" textAnchor="middle" fill="#91a0b8" fontSize="11">{d}</text>)}</svg></section>
-            <section className="d-panel"><div className="d-head"><h3>⚡ Tools Cepat</h3></div><div className="tools">{tools.map(([I, l, f]) => <button key={l} onClick={f}><I size={22} />{l}</button>)}</div></section>
-            <section className="d-panel ai"><div className="bubble">Ada yang bisa saya bantu?</div><svg viewBox="0 0 120 130" className="robot"><line x1="60" y1="8" x2="60" y2="22" stroke="#9db4ff" strokeWidth="3" /><circle cx="60" cy="7" r="5" fill="#5b8cff" /><rect x="26" y="22" width="68" height="52" rx="22" fill="#e8eeff" /><rect x="34" y="31" width="52" height="34" rx="14" fill="#10173a" /><circle cx="48" cy="48" r="6" fill="#3fd0ff" /><circle cx="72" cy="48" r="6" fill="#3fd0ff" /><rect x="38" y="78" width="44" height="40" rx="18" fill="#dbe4ff" /><circle cx="60" cy="98" r="7" fill="#5b8cff" /><circle cx="22" cy="48" r="7" fill="#7b61ff" /><circle cx="98" cy="48" r="7" fill="#7b61ff" /></svg><button className="chat-btn" onClick={() => setPage('AI Assistant')}>Chat dengan AI →</button></section>
-        </div></div>
+
+        <span className="hidden pr-3 text-xs text-slate-400 xl:inline-block">
+          Tekan <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-slate-300">Alt + 1–5</kbd> untuk ganti mode
+        </span>
+      </div>
+
+      {/* Konten Dinamis Berdasarkan Mode Aktif */}
+      <div className="animate-fadeIn transition-all duration-200">
+        {activeTab === "ringkasan" && <RingkasanView />}
+        {activeTab === "focus" && <FocusAiView />}
+        {activeTab === "akademik" && <AkademikIpkView />}
+        {activeTab === "keuangan" && <KeuanganStatistikView />}
+        {activeTab === "catatan" && <CatatanRefleksiView />}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   1. MODE RINGKASAN HARIAN (Jadwal + Quick LMS, Deadline, Kalender Mini)
+============================================================================ */
+function RingkasanView() {
+  const jadwal = [
+    { jam: "08:00 - 09:40", matkul: "Algoritma & Pemrograman Dasar", dosen: "Pak Budi Santoso • Ruang A.101", status: "Selesai" },
+    { jam: "10:00 - 11:40", matkul: "Matematika Diskrit", dosen: "Bu Siti Nurhaliza • Ruang B.203", status: "Selesai" },
+    { jam: "13:00 - 14:40", matkul: "Sistem Digital", dosen: "Pak Hudi Hartono • Ruang C.202", status: "Selesai" },
+    { jam: "16:00 - 17:00", matkul: "Basis Data", dosen: "Bu Dewi Lestari • Ruang D.301", status: "Selesai" },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Jadwal Hari Ini */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-semibold text-white">Jadwal Hari Ini</h3>
+          <span className="text-xs text-indigo-400 hover:underline cursor-pointer">Lihat Semua →</span>
+        </div>
+        <div className="space-y-4">
+          {jadwal.map((item, idx) => (
+            <div key={idx} className="flex items-start justify-between gap-3 border-b border-white/5 pb-3 last:border-none last:pb-0">
+              <div>
+                <p className="text-xs text-slate-400">{item.jam}</p>
+                <p className="font-medium text-slate-100">{item.matkul}</p>
+                <p className="text-xs text-slate-400">{item.dosen}</p>
+                <div className="mt-1.5 flex gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-white/5 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-indigo-500/20 cursor-pointer">
+                    LMS <ExternalLink className="w-2.5 h-2.5" />
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-md bg-white/5 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-indigo-500/20 cursor-pointer">
+                    Materi <ExternalLink className="w-2.5 h-2.5" />
+                  </span>
+                </div>
+              </div>
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-medium text-emerald-400">
+                {item.status} ✓
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Deadline Terdekat */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-4">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-semibold text-white">Deadline Terdekat</h3>
+          <span className="text-xs text-indigo-400 hover:underline cursor-pointer">Lihat Semua →</span>
+        </div>
+        <div className="space-y-3">
+          <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3.5">
+            <span className="rounded bg-rose-500 px-2 py-0.5 text-[10px] font-semibold text-white">Hari Ini • 23:59</span>
+            <p className="mt-1.5 font-medium text-white">Laporan Praktikum Basis Data</p>
+            <p className="text-xs text-slate-400">Mata Kuliah: Basis Data</p>
+          </div>
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3.5">
+            <span className="rounded bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-slate-950">Besok • 23:59</span>
+            <p className="mt-1.5 font-medium text-white">Tugas Makalah Sistem Digital</p>
+            <p className="text-xs text-slate-400">Mata Kuliah: Sistem Digital</p>
+          </div>
+          <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3.5">
+            <span className="rounded bg-indigo-500 px-2 py-0.5 text-[10px] font-semibold text-white">3 Hari Lagi</span>
+            <p className="mt-1.5 font-medium text-white">Review Jurnal AI</p>
+            <p className="text-xs text-slate-400">Mata Kuliah: AI & Machine Learning</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Kalender Akademik Mini */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-3">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="font-semibold text-white flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-indigo-400" /> Desember 2026
+          </h3>
+        </div>
+        <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400 mb-2">
+          {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((d) => (
+            <div key={d}>{d}</div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-1 text-center text-xs">
+          {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
+            const isToday = day === 9;
+            const isExam = day === 14 || day === 21;
+            return (
+              <div
+                key={day}
+                className={`flex h-8 w-8 items-center justify-center rounded-full mx-auto ${
+                  isToday
+                    ? "bg-indigo-600 font-bold text-white"
+                    : isExam
+                    ? "border border-rose-500/50 bg-rose-500/15 text-rose-300"
+                    : "text-slate-300 hover:bg-white/5"
+                }`}
+              >
+                {day}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   2. MODE FOCUS & AI ASSISTANT (Pomodoro + Sub-task + AI Ekstrak Pengumuman)
+============================================================================ */
+function FocusAiView() {
+  const [seconds, setSeconds] = useState(25 * 60);
+  const [running, setRunning] = useState(false);
+  const [rainOn, setRainOn] = useState(true);
+  const [rawText, setRawText] = useState(
+    'Dosen Basis Data: "Tolong kumpulkan laporan praktikum Modul 4 paling lambat hari Jumat depan jam 23:59 di web kuliah."'
+  );
+  const [subtasks, setSubtasks] = useState([
+    { id: 1, text: "Cari & baca jurnal AI utama", done: true },
+    { id: 2, text: "Buat ringkasan metodologi", done: false },
+    { id: 3, text: "Tulis analisis kelebihan & kekurangan", done: false },
+    { id: 4, text: "Cek format sitasi & submit", done: false },
+  ]);
+
+  useEffect(() => {
+    if (!running) return;
+    const interval = setInterval(() => {
+      setSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [running]);
+
+  const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const secs = String(seconds % 60).padStart(2, "0");
+
+  const toggleTask = (id: number) => {
+    setSubtasks((prev) => prev.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Kiri: Focus Mode Pomodoro */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-semibold text-white flex items-center gap-2">
+            <Timer className="w-4 h-4 text-indigo-400" /> Focus Mode Aktif
+          </h3>
+          <span className="text-xs text-slate-400">Pomodoro 1/4</span>
+        </div>
+
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-indigo-500/20 bg-[#0b0f20] py-6">
+          <div className="text-5xl font-bold tracking-wider text-white">
+            {mins}:{secs}
+          </div>
+          <div className="mt-4 flex gap-2.5">
+            <button
+              onClick={() => setRunning(!running)}
+              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+            >
+              {running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              {running ? "Pause" : "Mulai"}
+            </button>
+            <button
+              onClick={() => {
+                setRunning(false);
+                setSeconds(25 * 60);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-300 hover:bg-white/10"
+            >
+              <RotateCcw className="w-4 h-4" /> Reset
+            </button>
+          </div>
+        </div>
+
+        {/* Ambient Sound & Sub-task */}
+        <div className="mt-4 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+          <div className="flex items-center gap-2 text-sm">
+            <CloudRain className="w-4 h-4 text-sky-400" />
+            <span>Suara Ambient: Hujan (Rain)</span>
+          </div>
+          <button
+            onClick={() => setRainOn(!rainOn)}
+            className={`h-6 w-11 rounded-full transition ${rainOn ? "bg-indigo-600" : "bg-slate-700"}`}
+          >
+            <div className={`h-4 w-4 rounded-full bg-white transition ${rainOn ? "translate-x-6" : "translate-x-1"}`} />
+          </button>
+        </div>
+
+        <div className="mt-4">
+          <p className="mb-2 text-xs font-medium text-slate-400">Daftar Sub-tugas: Review Jurnal AI</p>
+          <div className="space-y-2">
+            {subtasks.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => toggleTask(t.id)}
+                className="flex w-full items-center gap-2.5 rounded-lg bg-white/[0.02] px-3 py-2 text-left text-sm hover:bg-white/5"
+              >
+                {t.done ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle className="w-4 h-4 text-slate-500 shrink-0" />
+                )}
+                <span className={t.done ? "line-through text-slate-500" : "text-slate-200"}>{t.text}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Kanan: AI Assistant & Ekstrak Pengumuman */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6 flex flex-col justify-between">
+        <div>
+          <h3 className="mb-3 font-semibold text-white flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-violet-400" /> AI Assistant • Prioritas & Ekstraksi
+          </h3>
+
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 mb-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-rose-300">🚨 Prioritas 1 • Bobot 15%</span>
+              <span className="text-xs text-slate-300">Malam Ini • 23:59</span>
+            </div>
+            <p className="mt-1 font-medium text-white">Laporan Praktikum Basis Data</p>
+            <p className="text-xs text-slate-300 mt-0.5">Saran AI: Selesaikan 1 sesi Pomodoro lagi sebelum istirahat.</p>
+          </div>
+
+          <label className="block text-xs font-medium text-slate-400 mb-1.5">
+            Tempel Pengumuman Dosen / Grup Kelas untuk Auto-Jadwal:
+          </label>
+          <textarea
+            rows={3}
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            className="w-full rounded-xl border border-white/10 bg-[#0b0f20] p-3 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+          />
+          <button className="mt-2.5 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2 text-xs font-semibold text-white hover:opacity-95">
+            ✨ Ekstrak Jadwal & Deadline Otomatis
+          </button>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3">
+          <p className="text-xs font-medium text-emerald-300">Hasil Deteksi Siap Simpan:</p>
+          <div className="mt-1.5 flex items-center justify-between text-xs">
+            <span>📝 Laporan Praktikum Modul 4 (Jumat, 23:59)</span>
+            <button className="rounded-lg bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-500">
+              + Simpan
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   3. MODE AKADEMIK & IPK (Pelacak Absen + Simulator IPK)
+============================================================================ */
+function AkademikIpkView() {
+  const [grades, setGrades] = useState([
+    { matkul: "Algoritma & Pemrograman", sks: 3, hadir: 12, total: 12, nilai: 4.0 },
+    { matkul: "Matematika Diskrit", sks: 3, hadir: 11, total: 12, nilai: 3.7 },
+    { matkul: "Sistem Digital", sks: 3, hadir: 10, total: 12, nilai: 3.3 },
+    { matkul: "Basis Data", sks: 4, hadir: 11, total: 12, nilai: 4.0 },
+  ]);
+
+  const totalSks = grades.reduce((acc, g) => acc + g.sks, 0);
+  const ipk = (grades.reduce((acc, g) => acc + g.sks * g.nilai, 0) / totalSks).toFixed(2);
+
+  const updateNilai = (idx: number, val: number) => {
+    setGrades((prev) => prev.map((g, i) => (i === idx ? { ...g, nilai: val } : g)));
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Kehadiran & Batas Aman */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6">
+        <h3 className="mb-1 font-semibold text-white">Kehadiran & Batas Aman Absen</h3>
+        <p className="mb-4 text-xs text-slate-400">Batas minimal kehadiran kampus: 75%</p>
+        <div className="space-y-3.5">
+          {grades.map((g, i) => {
+            const pct = Math.round((g.hadir / g.total) * 100);
+            const warning = pct <= 84;
+            return (
+              <div key={i}>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="font-medium text-slate-200">{g.matkul}</span>
+                  <span className={warning ? "text-amber-400 flex items-center gap-1" : "text-emerald-400"}>
+                    {warning && <AlertTriangle className="w-3 h-3" />}
+                    {pct}% ({g.hadir}/{g.total})
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${warning ? "bg-amber-500" : "bg-indigo-500"}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Simulator IPK Interaktif */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="font-semibold text-white">Simulator IPK Semester</h3>
+            <p className="text-xs text-slate-400">Ubah target grade untuk simulasi otomatis</p>
+          </div>
+          <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-right">
+            <span className="text-[11px] text-indigo-300 block">Estimasi IPK</span>
+            <span className="text-2xl font-bold text-white">{ipk}</span>
+          </div>
+        </div>
+
+        <div className="space-y-2.5">
+          {grades.map((g, idx) => (
+            <div key={idx} className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3.5 py-2.5 text-sm">
+              <div>
+                <p className="font-medium text-slate-200">{g.matkul}</p>
+                <p className="text-xs text-slate-400">{g.sks} SKS</p>
+              </div>
+              <select
+                value={g.nilai}
+                onChange={(e) => updateNilai(idx, Number(e.target.value))}
+                className="rounded-lg border border-white/10 bg-[#0b0f20] px-3 py-1.5 text-xs text-white focus:border-indigo-500 focus:outline-none"
+              >
+                <option value={4.0}>Grade A (4.0)</option>
+                <option value={3.7}>Grade A- (3.7)</option>
+                <option value={3.3}>Grade B+ (3.3)</option>
+                <option value={3.0}>Grade B (3.0)</option>
+                <option value={2.7}>Grade B- (2.7)</option>
+              </select>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   4. MODE KEUANGAN & STATISTIK (Budget per Pos + Split Bill + Jam Belajar)
+============================================================================ */
+function KeuanganStatistikView() {
+  const posAnggaran = [
+    { nama: "Kos & Makan", terpakai: "Rp 1.250.000", batas: "Rp 1.800.000", pct: 69, warna: "bg-violet-500" },
+    { nama: "Keperluan Kuliah & Print", terpakai: "Rp 350.000", batas: "Rp 600.000", pct: 58, warna: "bg-sky-500" },
+    { nama: "Tabungan", terpakai: "Rp 500.000", batas: "Rp 750.000", pct: 67, warna: "bg-emerald-500" },
+  ];
+
+  const jamBelajar = [
+    { hari: "Sen", jam: 4.5 },
+    { hari: "Sel", jam: 5.2 },
+    { hari: "Rab", jam: 6.2 },
+    { hari: "Kam", jam: 5.8 },
+    { hari: "Jum", jam: 4.1 },
+    { hari: "Sab", jam: 3.5 },
+    { hari: "Min", jam: 3.2 },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Keuangan Bulanan & Split Bill */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6">
+        <h3 className="font-semibold text-white">Keuangan Bulanan • Desember 2026</h3>
+        <p className="mt-1 text-2xl font-bold text-white">
+          Rp 1.450.000 <span className="text-xs font-normal text-slate-400">/ Sisa Anggaran</span>
+        </p>
+
+        <div className="mt-4 space-y-3">
+          {posAnggaran.map((p, i) => (
+            <div key={i}>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-slate-300">{p.nama}</span>
+                <span className="text-slate-400">{p.terpakai} / {p.batas}</span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-white/10">
+                <div className={`h-full rounded-full ${p.warna}`} style={{ width: `${p.pct}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-5 border-t border-white/10 pt-3">
+          <p className="text-xs font-semibold text-slate-300 mb-2">Split Bill Tugas Kelompok</p>
+          <div className="flex items-center justify-between rounded-xl bg-white/[0.03] px-3 py-2 text-xs">
+            <span>Patungan Print & Jilid Basis Data (3 org)</span>
+            <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-emerald-400">Lunas ✓</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Statistik Jam Belajar Mingguan */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6 flex flex-col justify-between">
+        <div>
+          <h3 className="font-semibold text-white flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-indigo-400" /> Statistik Jam Belajar Mingguan
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">Total minggu ini: 32.5 Jam • Efisiensi 84%</p>
+        </div>
+
+        <div className="mt-6 flex items-end justify-between gap-2 h-40 pt-4">
+          {jamBelajar.map((d, i) => (
+            <div key={i} className="flex flex-1 flex-col items-center gap-2">
+              <span className="text-[11px] text-slate-400">{d.jam}j</span>
+              <div className="w-full max-w-[34px] rounded-t-lg bg-white/5 flex items-end h-28">
+                <div
+                  className="w-full rounded-t-lg bg-gradient-to-t from-indigo-600 to-violet-400 transition-all"
+                  style={{ height: `${(d.jam / 7) * 100}%` }}
+                />
+              </div>
+              <span className="text-xs text-slate-300">{d.hari}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   5. MODE CATATAN & REFLEKSI (Pinned Cheat-sheet + Nightly Check-in)
+============================================================================ */
+function CatatanRefleksiView() {
+  const [priorities, setPriorities] = useState([
+    { id: 1, text: "Ikuti Kuis Matematika Diskrit (10:00)", done: true },
+    { id: 2, text: "Pelajari Kisi-kisi UTS Algoritma & Pemrograman", done: false },
+    { id: 3, text: "Finalisasi Laporan Praktikum Basis Data", done: false },
+  ]);
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Pinned Cheat-sheet & Catatan Kuliah */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6">
+        <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] font-medium text-indigo-300">
+          📌 Pinned Cheat-Sheet • Basis Data
+        </span>
+        <h3 className="mt-2 font-semibold text-white">Aturan Normalisasi & SQL Joins</h3>
+        <ul className="mt-2 space-y-1 text-xs text-slate-300 list-disc pl-4">
+          <li><strong>1NF:</strong> Tidak ada atribut bernilai ganda (atomik).</li>
+          <li><strong>2NF:</strong> Memenuhi 1NF + tidak ada ketergantungan parsial.</li>
+          <li><strong>3NF:</strong> Memenuhi 2NF + tidak ada ketergantungan transitif.</li>
+        </ul>
+        <pre className="mt-3 overflow-x-auto rounded-xl border border-white/10 bg-[#0b0f20] p-3 text-xs text-sky-300">
+{`SELECT m.nim, m.nama, k.nilai
+FROM mahasiswa m
+INNER JOIN krs k ON m.nim = k.nim
+WHERE k.matkul = 'Basis Data';`}
+        </pre>
+      </div>
+
+      {/* Nightly Check-in & Prioritas Besok */}
+      <div className="rounded-2xl border border-white/10 bg-[#11162d] p-5 lg:col-span-6 flex flex-col justify-between">
+        <div>
+          <h3 className="font-semibold text-white">🌙 Nightly Check-in • Prioritas Besok</h3>
+          <p className="text-xs text-slate-400 mt-0.5">Pilih maksimal 3 fokus utama agar besok lebih terarah</p>
+
+          <div className="mt-4 space-y-2">
+            {priorities.map((p) => (
+              <button
+                key={p.id}
+                onClick={() =>
+                  setPriorities((prev) => prev.map((item) => (item.id === p.id ? { ...item, done: !item.done } : item)))
+                }
+                className="flex w-full items-center gap-2.5 rounded-xl border border-white/5 bg-white/[0.02] px-3.5 py-2.5 text-left text-xs hover:bg-white/5"
+              >
+                {p.done ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle className="w-4 h-4 text-slate-500 shrink-0" />
+                )}
+                <span className={p.done ? "line-through text-slate-500" : "text-slate-200"}>{p.text}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button className="mt-4 w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500">
+          Simpan Evaluasi Malam ✓
+        </button>
+      </div>
+    </div>
+  );
 }
