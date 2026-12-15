@@ -1,11 +1,15 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Finance from './finance';
+import TugasDeadlineSection from './TugasDeadlineSection';
 import DashboardModes from './DashboardModes';
 import JadwalMingguan from './JadwalMingguan';
+import KalenderAkademikSection from './KalenderAkademikSection';
+import KalenderAkademikTerpadu from './KalenderAkademikTerpadu';
 import ReferenceScreens, { type GraphStatePayload, type NoteChecklistItem } from './ReferenceScreens';
 import { localList, localPut, localGet, localDelete } from './docStore';
 import { Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, FileText, FolderOpen, GraduationCap, Network, LayoutDashboard, Menu, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap } from 'lucide-react';
+
 
 type Task = { id: string; title: string; course: string; due: string; priority: 'low' | 'medium' | 'high'; status: 'todo' | 'doing' | 'done' };
 type Schedule = { id: string; title: string; lecturer: string; room: string; day: number; start: string; end: string; color: string };
@@ -35,7 +39,22 @@ const initialTasks: Task[] = [
     { id: 't3', title: 'Review Jurnal AI', course: 'AI & Machine Learning', due: dIso(3), priority: 'low', status: 'todo' },
     ...Array.from({ length: 12 }, (_, i) => ({ id: 'd' + i, title: 'Tugas selesai ' + (i + 1), course: 'Umum', due: dIso(-i - 1), priority: 'low' as const, status: 'done' as const }))
 ];
-const nav = [['Dashboard', LayoutDashboard], ['Jadwal Kuliah', BookOpen], ['Kalender Akademik', CalendarDays], ['Tugas & Deadline', CheckCircle2], ['Catatan Digital', NotebookPen], ['Dokumen', FolderOpen], ['Skripsi & Tugas Akhir', GraduationCap], ['Peta Konsep & Knowledge Graph', Network], ['Ujian', GraduationCap], ['Keuangan', Wallet], ['Focus Mode', Timer], ['AI Assistant', Sparkles], ['Statistik', TrendingUp], ['Notifikasi', Bell], ['Pengaturan', Settings]] as const;
+const nav = [
+    ['Dashboard', LayoutDashboard],
+    ['Kalender Akademik', CalendarDays],
+    ['Tugas & Deadline', CheckCircle2],
+    ['Catatan Digital', NotebookPen],
+    ['Dokumen', FolderOpen],
+    ['Skripsi & Tugas Akhir', GraduationCap],
+    ['Peta Konsep & Knowledge Graph', Network],
+    ['Ujian', GraduationCap],
+    ['Keuangan', Wallet],
+    ['Focus Mode', Timer],
+    ['AI Assistant', Sparkles],
+    ['Statistik', TrendingUp],
+    ['Notifikasi', Bell],
+    ['Pengaturan', Settings]
+] as const;
 const uid = () => Math.random().toString(36).slice(2, 10);
 const nowStamp = () => new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const today = new Date();
@@ -204,8 +223,80 @@ export default function Home() {
             <div className="content page-anim" key={page}>
                 {page === 'Dashboard' && <DashboardModes defaultOverview={<Dash name="Romo ACUU" schedules={schedules} tasks={tasks} setPage={setPage} openAdd={openAdd} />} tasks={tasks} schedules={schedules} notes={notes} onOpenAddTask={() => openAdd('task')} onNavigatePage={setPage} />}
                 {page === 'Jadwal Kuliah' && <JadwalMingguan schedules={schedules} activities={activities} tasks={tasks} catColors={actCats} onAddClass={() => openAdd('schedule')} onAddActivity={() => openAdd('activity')} onEditClass={openEditSchedule} onDeleteClass={id => setSchedules(v => v.filter(x => x.id !== id))} onEditActivity={openEditActivity} setActivities={setActivities} onNotice={setNotice} />}
-                {page === 'Kalender Akademik' && <><PageTitle eyebrow="PLAN YOUR SEMESTER" title="Kalender Akademik" desc="Lihat jadwal, tenggat tugas, dan agenda penting dalam satu kalender." />{calView === 'minggu' ? <><div className="cal-toggle-bar"><div className="cal-toggle"><button onClick={() => setCalView('bulan')}>Bulan</button><button className="active">Minggu & Beban</button></div></div><ReferenceScreens page="Jadwal Mingguan & Beban" /></> : <div className="panel calendar-panel"><div className="calendar-head"><div><h2>{month.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</h2><p>Kalender akademik personal</p></div><div className="calendar-nav"><div className="cal-toggle"><button className="active" onClick={() => setCalView('bulan')}>Bulan</button><button onClick={() => setCalView('minggu')}>Minggu & Beban</button></div><button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft /></button><button className="icon-btn" onClick={() => setMonth(new Date())}>Hari ini</button><button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight /></button></div></div><div className="calendar-grid">{['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(d => <b className="weekday" key={d}>{d}</b>)}{calendarCells().map((n, i) => { const date = n ? new Date(month.getFullYear(), month.getMonth(), n) : null; const iso = date?.toISOString().slice(0, 10); const hasTask = tasks.some(t => t.due === iso && t.status !== 'done'); return <div className={`calendar-cell ${n && date?.toDateString() === today.toDateString() ? 'today' : ''}`} key={i}>{n && <><span>{n}</span>{hasTask && <i />}</>}</div> })}</div><div className="calendar-legend"><span><i className="legend-blue" /> Hari ini</span><span><i className="legend-violet" /> Deadline tugas</span></div></div>}</>}
-                {page === 'Tugas & Deadline' && <><PageTitle eyebrow="TASK MANAGEMENT" title="Tugas & Deadline" desc="Kelola pekerjaan, tentukan prioritas, dan selesaikan tepat waktu." action={<button className="primary" onClick={() => openAdd('task')}><Plus size={17} /> Tambah tugas</button>} /><div className="stat-grid compact"><Stat icon={<ListIcon />} label="Semua tugas" value={tasks.length} tone="blue" /><Stat icon={<Clock3 />} label="Belum dikerjakan" value={tasks.filter(t => t.status === 'todo').length} tone="orange" /><Stat icon={<Activity />} label="Sedang dikerjakan" value={tasks.filter(t => t.status === 'doing').length} tone="violet" /><Stat icon={<CheckCircle2 />} label="Selesai" value={completed} tone="green" /></div><div className="task-list panel">{filteredTasks.map(t => <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={deleteTask} />)}{!filteredTasks.length && <Empty text="Belum ada tugas yang cocok." />}</div></>}
+
+                {page === 'Kalender Akademik' && (
+                    <KalenderAkademikTerpadu
+                        schedules={schedules}
+                        tasks={tasks}
+                        activities={activities}
+                        catColors={actCats}
+                        onAddClass={() => openAdd('schedule')}
+                        onEditClass={openEditSchedule}
+                        onDeleteClass={(id) => setSchedules((v) => v.filter((x) => x.id !== id))}
+                        onAddActivity={(presetDate) => {
+                            openAdd('activity');
+                            if (presetDate) setFormDate(presetDate);
+                        }}
+                        onEditActivity={openEditActivity}
+                        onDeleteActivity={(id) => setActivities((v) => v.filter((x) => x.id !== id))}
+                        onToggleActivity={(id) =>
+                            setActivities((v) =>
+                                v.map((x) => (x.id === id ? { ...x, done: !x.done } : x))
+                            )
+                        }
+                        onAddTask={(presetDate) => {
+                            openAdd('task');
+                            if (presetDate) setFormDate(presetDate);
+                        }}
+                        onToggleTask={toggleTask}
+                        onNotice={setNotice}
+                    />
+                )}
+                {page === 'Tugas & Deadline' && (
+                    <TugasDeadlineSection
+                        tasks={tasks}
+                        query={query}
+                        onOpenAdd={() => openAdd('task')}
+                        onToggleTask={toggleTask}
+                        onSetTaskStatus={(id, status) =>
+                            setTasks((v) => v.map((x) => (x.id === id ? { ...x, status } : x)))
+                        }
+                        onDeleteTask={deleteTask}
+                        onStartFocusTask={(task) => {
+                            setFocusLabel(task.title);
+                            setFocusMode('focus');
+                            setFocusSeconds(25 * 60);
+                            setFocusRunning(true);
+                            setPage('Focus Mode');
+                        }}
+                        onAskAiBreakdown={async (task) => {
+                            try {
+                                const r = await fetch('/api/ai', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        messages: [
+                                            {
+                                                role: 'user',
+                                                content: `Pecah tugas kuliah "${task.title}" (mata kuliah: ${task.course || 'Umum'}) menjadi 3 langkah pengerjaan singkat per baris tanpa penomoran berlebih.`,
+                                            },
+                                        ],
+                                    }),
+                                });
+                                const data = await r.json();
+                                if (!data?.reply) return null;
+                                return String(data.reply)
+                                    .split('\n')
+                                    .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+                                    .filter(Boolean)
+                                    .slice(0, 4);
+                            } catch {
+                                return null;
+                            }
+                        }}
+                        onNotice={setNotice}
+                    />
+                )}
 
                 {page === 'Catatan Digital' && <>
                     <PageTitle eyebrow="YOUR KNOWLEDGE SPACE" title="Catatan Digital" desc="Simpan ide, materi, rangkuman kuliah, checklist, dan tautkan konsep ke peta pengetahuan." action={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="secondary" onClick={() => openInGraph(notes[0]?.title || 'Kurikulum Semester 1 (IF)')}><Network size={16} /> Buka Knowledge Graph</button><button className="primary" onClick={() => openAdd('note')}><Plus size={17} /> Catatan baru</button></div>} />
