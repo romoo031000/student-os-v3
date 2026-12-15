@@ -1,9 +1,54 @@
 'use client';
-import React, { useMemo, useState } from 'react';
-import { Trash2, FolderOpen, Cloud, FileText, BriefcaseBusiness, Link2, Upload, Plus, Search, Download, ExternalLink, CheckCircle2, Circle, Sparkles, BookOpen, CalendarDays, Clock3, Network, Filter, LayoutGrid, List, Github, Figma, Code2, ChevronRight, X, Check, Target, GraduationCap } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Trash2, FolderOpen, Cloud, FileText, BriefcaseBusiness, Link2, Upload, Plus, Download, ExternalLink, Sparkles, CalendarDays, Clock3, Network, LayoutGrid, List, X, Check, GraduationCap } from 'lucide-react';
 
 type Doc = { key: string; name: string; size: number; type?: string; at: string; cat?: string; local?: boolean };
-type Props = { page: string; onUpload?: (cat?: string) => void; docs?: Doc[]; onDownload?: (d: Doc) => void; onDelete?: (d: Doc) => void; onNotice?: (m: string) => void; busy?: boolean };
+export type NoteChecklistItem = { id: string; text: string; done: boolean };
+export type NoteItem = {
+    id: string;
+    title: string;
+    course: string;
+    content: string;
+    updated: string;
+    links?: string[];
+    checklist?: NoteChecklistItem[];
+};
+type TaskItem = { id: string; title: string; course: string; due: string; priority: string; status: string };
+type ScheduleItem = { id: string; title: string; lecturer: string; room: string; day: number; start: string; end: string; color: string };
+export type GraphStatePayload = {
+    customNodes: { label: string; course: string }[];
+    manualEdges: [string, string][];
+};
+
+type Props = {
+    page: string;
+    onUpload?: (cat?: string) => void;
+    docs?: Doc[];
+    onDownload?: (d: Doc) => void;
+    onDelete?: (d: Doc) => void;
+    onNotice?: (m: string) => void;
+    busy?: boolean;
+    notes?: NoteItem[];
+    tasks?: TaskItem[];
+    schedules?: ScheduleItem[];
+    initialSelected?: string;
+    onNavigatePage?: (p: string) => void;
+    initialGraphState?: GraphStatePayload | null;
+    onSaveGraph?: (payload: GraphStatePayload) => Promise<void> | void;
+    onToggleNoteChecklist?: (noteId: string, itemId: string) => void;
+    onAddNoteChecklist?: (noteId: string, text: string) => void;
+};
+
+type GraphNode = {
+    id: string;
+    label: string;
+    course: string;
+    kind: 'core' | 'course' | 'note' | 'task' | 'custom';
+    x: number;
+    y: number;
+    note?: NoteItem;
+};
+
 const fmtSize = (b: number) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
 const fmtDate = (s: string) => { const d = new Date(s); return isNaN(+d) ? '-' : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) };
 const act: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 5, background: 'transparent', border: 0, color: '#bfc9dc', fontSize: 10, cursor: 'pointer', padding: '2px 8px 2px 0' };
@@ -11,12 +56,98 @@ const catMap: Record<string, string> = { 'Dokumen Kuliah': 'Dokumen', 'Portofoli
 const upOpts = [['Dokumen Kuliah', 'Makalah, laporan, tugas, materi kuliah'], ['Portofolio & Karya', 'Hasil proyek, desain, source code'], ['Sertifikat & CV', 'CV, sertifikat, surat rekomendasi'], ['Template & Riset', 'Template, jurnal, bahan riset']];
 const cats = ['Semua File', 'Dokumen Kuliah', 'Portofolio & Karya', 'Sertifikat & CV', 'Template & Riset'];
 const tabs = ['Ringkasan Harian', 'Focus & AI Assistant', 'Akademik & IPK', 'Keuangan & Statistik'];
-export default function ReferenceScreens({ page, onUpload, docs = [], onDownload, onDelete, onNotice, busy }: Props) {
+
+const kindFill = (kind: GraphNode['kind'], course: string) => {
+    if (kind === 'core') return '#7949d8';
+    if (kind === 'note') return '#2b6cb0';
+    if (kind === 'task') return '#b96b24';
+    const c = course.toLowerCase();
+    if (c.includes('diskrit') || c.includes('matematika')) return '#c53f79';
+    if (c.includes('basis data') || c.includes('web')) return '#138e83';
+    if (c.includes('sistem') || c.includes('jaringan')) return '#b96b24';
+    return '#5146bf';
+};
+
+export default function ReferenceScreens({
+    page,
+    onUpload,
+    docs = [],
+    onDownload,
+    onDelete,
+    onNotice,
+    busy,
+    notes = [],
+    tasks = [],
+    schedules = [],
+    initialSelected,
+    onNavigatePage,
+    initialGraphState,
+    onSaveGraph,
+    onToggleNoteChecklist,
+    onAddNoteChecklist,
+}: Props) {
     const [filter, setFilter] = useState('Semua File'), [search, setSearch] = useState(''), [view, setView] = useState<'grid' | 'list'>('grid');
     const [selId, setSelId] = useState<string | null>(null), [detail, setDetail] = useState(false), [showPf, setShowPf] = useState(false), [pf, setPf] = useState({ name: '', tags: '', status: 'Draft', link: '', desc: '', fileId: '' }), [viewPj, setViewPj] = useState<string[] | null>(null), [ed, setEd] = useState({ link: '', desc: '', fileId: '' }), [chk, setChk] = useState([true, true, false, false]), [extraPf, setExtraPf] = useState<string[]>([]), [hidden, setHidden] = useState<string[]>([]);
-    const [nodes, setNodes] = useState(['Algoritma & Pemrograman Dasar', 'Rekursi & Iterasi', 'Kompleksitas O(N)', 'Sorting (Quicksort)', 'Pointer & Array', 'Kurikulum Semester 1 (IF)', 'Matematika Diskrit', 'Teori Graf & Pohon', 'Logika Proposisi', 'Himpunan', 'Basis Data', 'Normalisasi (1NF, 2NF, 3NF)', 'ERD & Relasi', 'SQL Query (JOIN)', 'Sistem Digital', 'Tugas Praktikum 1']);
-    const [newNode, setNewNode] = useState(''); const [checked, setChecked] = useState([true, true, true, false, false]);
-    const [selected, setSelected] = useState('Rekursi & Iterasi (Algoritma)');
+
+    const [customNodes, setCustomNodes] = useState<{ label: string; course: string }[]>([
+        { label: 'Rekursi & Iterasi', course: 'Algoritma & Pemrograman Dasar' },
+        { label: 'Normalisasi (1NF–3NF)', course: 'Basis Data' },
+        { label: 'ERD & Relasi', course: 'Basis Data' },
+    ]);
+    const [manualEdges, setManualEdges] = useState<[string, string][]>([]);
+    const [savingGraph, setSavingGraph] = useState(false);
+    const hydratedGraphRef = useRef(false);
+
+    const [localChecklists, setLocalChecklists] = useState<Record<string, NoteChecklistItem[]>>({});
+    const [newChecklistText, setNewChecklistText] = useState('');
+
+    const [connectTarget, setConnectTarget] = useState('');
+    const [graphCourse, setGraphCourse] = useState('Semua Mata Kuliah');
+    const [graphSearch, setGraphSearch] = useState('');
+    const [layoutMode, setLayoutMode] = useState<'radial' | 'cluster' | 'hierarchy'>('radial');
+    const [zoom, setZoom] = useState(1);
+    const [layoutSeed, setLayoutSeed] = useState(0);
+    const svgRef = useRef<SVGSVGElement | null>(null);
+
+    const [newNode, setNewNode] = useState('');
+    const [newNodeCourse, setNewNodeCourse] = useState('Umum');
+    const [selected, setSelected] = useState<string>(initialSelected || 'Kurikulum Semester 1 (IF)');
+    useEffect(() => { if (initialSelected) setSelected(initialSelected); }, [initialSelected]);
+
+    useEffect(() => {
+        if (!initialGraphState || hydratedGraphRef.current) return;
+        hydratedGraphRef.current = true;
+        if (initialGraphState.customNodes.length > 0) {
+            setCustomNodes(initialGraphState.customNodes);
+        }
+        setManualEdges(initialGraphState.manualEdges);
+    }, [initialGraphState]);
+
+    const persistGraphToBlobs = async (
+        nextNodes: { label: string; course: string }[],
+        nextEdges: [string, string][]
+    ) => {
+        const payload: GraphStatePayload = { customNodes: nextNodes, manualEdges: nextEdges };
+        setSavingGraph(true);
+        try {
+            if (onSaveGraph) {
+                await onSaveGraph(payload);
+            } else {
+                const res = await fetch('/api/graph', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                if (!res.ok) throw new Error('Request failed');
+            }
+            onNotice?.('Perubahan Knowledge Graph tersimpan permanen ke Netlify Blobs.');
+        } catch {
+            onNotice?.('Tersimpan di sesi lokal, namun gagal menyinkronkan ke Netlify Blobs.');
+        } finally {
+            setSavingGraph(false);
+        }
+    };
+
     const files = [['Laporan Akhir Praktikum Basis Data.pdf', '4.2 MB', '08 Des 2026', 'Basis Data'], ['Makalah Aljabar Linier & Matriks.docx', '2.1 MB', '06 Des 2026', 'Matematika'], ['Sertifikat Web Developer - Dicoding.pdf', '1.8 MB', '01 Des 2026', 'Sertifikat'], ['Proposal Proyek Akhir Sistem Digital.pdf', '3.5 MB', '28 Nov 2026', 'Proyek']];
     const [projects, setProjects] = useState<string[][]>([['Aplikasi Manajemen Kantin - Basis Data', 'Web App', 'MySQL', 'UI/UX', '85%', 'GitHub & Live Demo'], ['Sistem Informasi Kasir Kafe - Pemrograman Dasar', 'Python', 'CLI', 'Tugas Akhir', '100%', 'Selesai (Nilai A)'], ['Desain Portofolio UI/UX Student OS', 'Figma', 'UI/UX', 'Case Study', 'Draft', 'Draft Portofolio']]);
     const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -42,6 +173,192 @@ export default function ReferenceScreens({ page, onUpload, docs = [], onDownload
     const openProject = (p: string[]) => { setViewPj(p); setEd({ link: p[6] || '', desc: p[7] || '', fileId: p[8] || '' }); };
     const saveProject = () => { if (!viewPj) return; const n = [...viewPj]; while (n.length < 9) n.push(''); n[6] = ed.link.trim(); n[7] = ed.desc.trim(); n[8] = ed.fileId; setProjects(v => v.map(x => x === viewPj ? n : x)); setViewPj(null); onNotice?.('Hasil proyek “' + n[0] + '” disimpan.'); };
     const viewFile = viewPj ? rows.find(r => r.id === ed.fileId) : undefined;
+
+    const { graphNodes, graphEdges, courseList, selectedNode, relatedNodes } = useMemo(() => {
+        const coreLabel = 'Kurikulum Semester 1 (IF)';
+        const rawMap = new Map<string, Omit<GraphNode, 'x' | 'y'>>();
+        rawMap.set(coreLabel, { id: 'core', label: coreLabel, course: 'Semua Mata Kuliah', kind: 'core' });
+
+        const courses = Array.from(new Set([
+            ...schedules.map(s => s.title),
+            ...notes.map(n => n.course || 'Umum'),
+            ...customNodes.map(c => c.course || 'Umum'),
+        ])).filter(Boolean);
+
+        courses.forEach((c, idx) => {
+            if (!rawMap.has(c)) rawMap.set(c, { id: 'c-' + idx, label: c, course: c, kind: 'course' });
+        });
+
+        notes.forEach((n, idx) => {
+            const lbl = (n.title || '').trim() || `Catatan ${idx + 1}`;
+            if (!rawMap.has(lbl)) rawMap.set(lbl, { id: 'n-' + n.id, label: lbl, course: n.course || 'Umum', kind: 'note', note: n });
+        });
+
+        customNodes.forEach((cn, idx) => {
+            const lbl = cn.label.trim();
+            if (lbl && !rawMap.has(lbl)) rawMap.set(lbl, { id: 'cn-' + idx, label: lbl, course: cn.course || 'Umum', kind: 'custom' });
+        });
+
+        const list = Array.from(rawMap.values());
+        const positioned: GraphNode[] = list.map((item, idx) => {
+            if (item.kind === 'core') return { ...item, x: 390, y: 250 };
+            const total = Math.max(1, list.length - 1);
+            const angle = ((idx - 1) / total) * Math.PI * 2 + layoutSeed * 0.35;
+            if (layoutMode === 'hierarchy') {
+                const tier = item.kind === 'course' ? 120 : 285 + ((idx % 3) * 55);
+                const spread = 90 + (((idx * 137 + layoutSeed * 53) % 600));
+                return { ...item, x: spread, y: Math.min(450, tier) };
+            }
+            if (layoutMode === 'cluster') {
+                const cIdx = Math.max(0, courses.indexOf(item.course));
+                const cAngle = (cIdx / Math.max(1, courses.length)) * Math.PI * 2 + layoutSeed * 0.2;
+                const cx = 390 + Math.cos(cAngle) * 185;
+                const cy = 250 + Math.sin(cAngle) * 130;
+                const subAngle = (idx * 2.1) + layoutSeed;
+                const r = item.kind === 'course' ? 0 : 72;
+                return { ...item, x: Math.max(95, Math.min(685, cx + Math.cos(subAngle) * r)), y: Math.max(45, Math.min(455, cy + Math.sin(subAngle) * r)) };
+            }
+            const rx = item.kind === 'course' ? 165 : 275;
+            const ry = item.kind === 'course' ? 115 : 185;
+            return { ...item, x: Math.max(95, Math.min(685, 390 + Math.cos(angle) * rx)), y: Math.max(45, Math.min(455, 250 + Math.sin(angle) * ry)) };
+        });
+
+        const byLabel = new Map(positioned.map(n => [n.label.toLowerCase(), n]));
+        const edgeSet = new Set<string>();
+        const edges: [GraphNode, GraphNode][] = [];
+        const addEdge = (a?: GraphNode, b?: GraphNode) => {
+            if (!a || !b || a.label === b.label) return;
+            const key = [a.label.toLowerCase(), b.label.toLowerCase()].sort().join('::');
+            if (edgeSet.has(key)) return;
+            edgeSet.add(key);
+            edges.push([a, b]);
+        };
+
+        const core = positioned[0];
+        positioned.filter(n => n.kind === 'course').forEach(c => addEdge(core, c));
+        positioned.filter(n => n.kind !== 'core' && n.kind !== 'course').forEach(n => {
+            const parent = positioned.find(p => p.kind === 'course' && p.label === n.course);
+            addEdge(parent || core, n);
+        });
+        notes.forEach(n => {
+            const src = byLabel.get((n.title || '').toLowerCase());
+            (n.links || []).forEach(lk => {
+                const dst = byLabel.get(lk.toLowerCase()) || positioned.find(p => p.label.toLowerCase().includes(lk.toLowerCase()));
+                addEdge(src, dst);
+            });
+        });
+        manualEdges.forEach(([aLbl, bLbl]) => {
+            addEdge(byLabel.get(aLbl.toLowerCase()), byLabel.get(bLbl.toLowerCase()));
+        });
+
+        const visibleNodes = positioned.filter(n => {
+            const okCourse = graphCourse === 'Semua Mata Kuliah' || n.kind === 'core' || n.course === graphCourse;
+            const okSearch = !graphSearch.trim() || n.label.toLowerCase().includes(graphSearch.toLowerCase()) || n.course.toLowerCase().includes(graphSearch.toLowerCase());
+            return okCourse && okSearch;
+        });
+        const visSet = new Set(visibleNodes.map(n => n.label));
+        const visibleEdges = edges.filter(([a, b]) => visSet.has(a.label) && visSet.has(b.label));
+
+        const curSel = positioned.find(n => n.label === selected) || visibleNodes[0] || positioned[0];
+        const relMap = new Map<string, GraphNode>();
+        if (curSel) {
+            for (const [a, b] of edges) {
+                const other = a.label === curSel.label ? b : b.label === curSel.label ? a : null;
+                if (other && other.label !== curSel.label && !relMap.has(other.id)) {
+                    relMap.set(other.id, other);
+                }
+            }
+        }
+        const rel = Array.from(relMap.values());
+
+        return { graphNodes: visibleNodes, graphEdges: visibleEdges, courseList: ['Semua Mata Kuliah', ...courses], selectedNode: curSel, relatedNodes: rel };
+    }, [schedules, notes, customNodes, manualEdges, layoutMode, layoutSeed, graphCourse, graphSearch, selected]);
+
+    const activeNoteChecklist: NoteChecklistItem[] = useMemo(() => {
+        if (!selectedNode?.note) return [];
+        if (Array.isArray(selectedNode.note.checklist)) return selectedNode.note.checklist;
+        return localChecklists[selectedNode.note.id] || [];
+    }, [selectedNode, localChecklists]);
+
+    const handleToggleChecklistItem = (itemId: string) => {
+        if (!selectedNode?.note) return;
+        const noteId = selectedNode.note.id;
+        if (onToggleNoteChecklist) {
+            onToggleNoteChecklist(noteId, itemId);
+            return;
+        }
+        setLocalChecklists(prev => {
+            const base = prev[noteId] || selectedNode.note?.checklist || [];
+            return {
+                ...prev,
+                [noteId]: base.map(it => it.id === itemId ? { ...it, done: !it.done } : it),
+            };
+        });
+    };
+
+    const handleAddChecklistItem = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!selectedNode?.note || !newChecklistText.trim()) return;
+        const text = newChecklistText.trim();
+        const noteId = selectedNode.note.id;
+        setNewChecklistText('');
+        if (onAddNoteChecklist) {
+            onAddNoteChecklist(noteId, text);
+            return;
+        }
+        setLocalChecklists(prev => {
+            const base = prev[noteId] || selectedNode.note?.checklist || [];
+            return {
+                ...prev,
+                [noteId]: [...base, { id: `chk-${Date.now()}`, text, done: false }],
+            };
+        });
+    };
+
+    const handleExportSvg = () => {
+        if (!svgRef.current) return;
+        const serializer = new XMLSerializer();
+        const source = serializer.serializeToString(svgRef.current);
+        const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'knowledge-graph-student-os.svg';
+        a.click();
+        URL.revokeObjectURL(url);
+        onNotice?.('Peta konsep berhasil diekspor sebagai SVG.');
+    };
+
+    const handleConnectManual = async () => {
+        if (!selectedNode || !connectTarget || selectedNode.label === connectTarget) return;
+        const exists = manualEdges.some(
+            ([a, b]) =>
+                (a.toLowerCase() === selectedNode.label.toLowerCase() && b.toLowerCase() === connectTarget.toLowerCase()) ||
+                (b.toLowerCase() === selectedNode.label.toLowerCase() && a.toLowerCase() === connectTarget.toLowerCase())
+        );
+        if (exists) {
+            onNotice?.('Koneksi tersebut sudah ada.');
+            return;
+        }
+        const nextEdges: [string, string][] = [...manualEdges, [selectedNode.label, connectTarget]];
+        setManualEdges(nextEdges);
+        setConnectTarget('');
+        onNotice?.(`Terhubung: "${selectedNode.label}" ↔ "${connectTarget}"`);
+        await persistGraphToBlobs(customNodes, nextEdges);
+    };
+
+    const handleCreateNode = async () => {
+        const t = newNode.trim();
+        if (!t || page !== 'Peta Konsep & Knowledge Graph') return;
+        const nextNodes = [...customNodes, { label: t, course: newNodeCourse.trim() || 'Umum' }];
+        setCustomNodes(nextNodes);
+        setSelected(t);
+        setNewNode('');
+        setShowAdd(false);
+        onNotice?.(`Node "${t}" ditambahkan.`);
+        await persistGraphToBlobs(nextNodes, manualEdges);
+    };
+
     return <div className="ref-page">
         {page === 'Dokumen' && <>
             <div className="ref-tabs">{tabs.map(t => <span key={t}>{t}</span>)}<b><FolderOpen size={14} /> Dokumen & Portofolio</b><span>Catatan & Refleksi</span></div>
@@ -65,6 +382,7 @@ export default function ReferenceScreens({ page, onUpload, docs = [], onDownload
                 {!ed.link.trim() && !ed.fileId && <small className="muted">Belum ada hasil. Isi link atau lampirkan file, lalu simpan.</small>}
                 <button className="ref-primary" onClick={saveProject}><Check size={15} /> Simpan</button></div></div>}
         </>}
+
         {page === 'Skripsi & Tugas Akhir' && <>
             <div className="ref-tabs">{tabs.map(t => <span key={t}>{t}</span>)}<b><GraduationCap size={14} /> Perencana Skripsi & TA</b></div>
             <div className="ref-title"><div><h1>Perencana Skripsi & Tugas Akhir</h1><p>Kelola progres bab, bimbingan dosen, kajian pustaka, dan draf tugas akhir secara terstruktur</p></div><button className="ref-primary" onClick={() => setShowAdd(true)}><Plus size={15} /> Tambah Target / Bab</button><button className="ref-secondary"><Download size={15} /> Unduh Draft & Logbook</button></div>
@@ -73,16 +391,195 @@ export default function ReferenceScreens({ page, onUpload, docs = [], onDownload
                 <aside><section className="ref-panel ai"><h3><Sparkles size={15} /> AI Research Gap & Abstract Helper</h3><small>Topik: Sistem Prediksi Kesiapan Karir Mahasiswa Berbasis Machine Learning</small><p>AI Research Gap Insight: Masih minim penelitian yang mengintegrasikan data portofolio non-akademik dengan IPK di universitas lokal.</p><div className="ref-tags"><span>Evaluasi Abstrak</span><span>Cari Celah Penelitian (Gap)</span><span>Parafrase Akademik</span></div></section><section className="ref-panel"><h3>Kajian Pustaka & Referensi Utama</h3>{['Santoso et al. (2024) - Machine Learning in Academic Prediction', 'Wijaya & Putri (2023) - Analisis Kesiapan Kerja Mahasiswa IT', 'Chen, L. (2025) - Predictive Modeling for Higher Education'].map(x => <p className="ref-citation" key={x}>{x}</p>)}</section><section className="ref-panel"><h3>Milestone & Checklist Tugas Akhir</h3>{['Pengajuan Judul & Proposal (Selesai)', 'Seminar Proposal (Sempro) - Nilai: A', 'Pengumpulan Data & Kuesioner (Selesai)', 'Pengolahan & Analisis Data Bab 4', 'Seminar Hasil (Semhas) - Estimasi Jan 2027', 'Sidang Akhir / Pendadaran - Estimasi Mar 2027'].map((x, i) => <label className="ref-check" key={x}><input type="checkbox" defaultChecked={i < 3} />{x}</label>)}</section></aside>
                 <section className="ref-panel ref-log"><h3>Logbook & Riwayat Bimbingan Dosen</h3>{[['08 Des 2026', 'Diskusi Bab 4 Analisis Data', 'Perbaiki interpretasi grafik Gambar 4.2 & tambah uji ANOVA', 'Sedang Dikerjakan'], ['24 Nov 2026', 'Review Bab 3 (Revisi Akhir)', 'Metode kuantitatif sudah solid, lanjutkan ke pengumpulan data', 'Selesai & Disetujui'], ['10 Nov 2026', 'Konsultasi Instrumen Kuesioner', 'Validasi 30 responden awal sudah cukup, sebarkan kuesioner utama', 'Selesai']].map(x => <div className="ref-logrow" key={x[0]}>{x.map(y => <span key={y}>{y}</span>)}</div>)}</section></div>
         </>}
+
         {page === 'Peta Konsep & Knowledge Graph' && <>
-            <div className="ref-title"><div><h1>Peta Konsep & Knowledge Graph</h1><p>Visualisasikan hubungan antar materi kuliah, catatan, dan tugas secara interaktif ✨</p></div><button className="ref-primary" onClick={() => setShowAdd(true)}><Plus size={15} /> Buat Node Baru</button><button className="ref-secondary">✦ Auto-Layout AI</button><button className="ref-secondary"><Download size={15} /> Ekspor Visual</button></div>
-            <div className="ref-graph-grid"><section className="ref-panel"><div className="ref-panel-head"><div><h3>Kanvas Knowledge Graph & Peta Konsep</h3><small>(Interactive Graph View)</small></div><button className="ref-secondary">Semua Mata Kuliah⌄</button></div><div className="ref-graph"><svg viewBox="0 0 780 500" preserveAspectRatio="xMidYMid meet"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#8c79ef" /></marker></defs>{[[390, 250, 250, 130], [390, 250, 390, 50], [390, 250, 540, 130], [390, 250, 570, 250], [390, 250, 520, 390], [390, 250, 270, 390], [390, 250, 130, 250], [250, 130, 110, 60], [250, 130, 80, 180], [390, 50, 540, 70], [540, 130, 690, 120], [570, 250, 700, 270], [520, 390, 660, 440], [270, 390, 100, 440], [130, 250, 70, 300], [270, 390, 270, 470]].map((p, i) => <line key={i} x1={p[0]} y1={p[1]} x2={p[2]} y2={p[3]} stroke="#8878df" strokeWidth="1.5" opacity=".8" markerEnd="url(#arr)" />)}{[[390, 250, 'Kurikulum Semester 1 (IF)', 'core'], [250, 130, 'Algoritma & Pemrograman Dasar', 'blue'], [390, 50, 'Rekursi & Iterasi', 'blue'], [540, 130, 'Matematika Diskrit', 'pink'], [570, 250, 'Himpunan', 'pink'], [520, 390, 'Sistem Digital', 'orange'], [270, 390, 'Basis Data', 'teal'], [130, 250, 'Tugas Praktikum 1', 'blue'], [110, 60, 'Sorting (Quicksort)', 'blue'], [80, 180, 'Pointer & Array', 'blue'], [540, 70, 'Teori Graf & Pohon', 'pink'], [690, 120, 'Logika Proposisi', 'pink'], [700, 270, '', 'pink'], [660, 440, '', 'orange'], [100, 440, 'ERD & Relasi', 'teal'], [270, 470, 'SQL Query (JOIN)', 'teal']].map((n, i) => <g key={i} onClick={() => setSelected(n[2] as string)} style={{ cursor: 'pointer' }}><rect x={(n[0] as number) - (i === 0 ? 82 : i === 1 ? 90 : 58)} y={(n[1] as number) - 14} width={i === 0 ? 164 : i === 1 ? 180 : 116} height="29" rx="8" fill={n[3] === 'core' ? '#7949d8' : n[3] === 'pink' ? '#c53f79' : n[3] === 'orange' ? '#b96b24' : n[3] === 'teal' ? '#138e83' : '#5146bf'} stroke={selected === n[2] ? '#fff' : '#a99cff'} strokeWidth={selected === n[2] ? 2 : 1} /><text x={n[0] as number} y={(n[1] as number) + 4} textAnchor="middle" fontSize={i === 0 ? 12 : 10} fill="white">{n[2] as string}</text></g>)}</svg></div><div className="ref-graph-tools"><button>＋</button><button>－</button><button>↻</button><span>Mind Map　 Graph 3D　 Hierarki</span><input placeholder="Cari topik atau catatan..." /></div></section><aside className="ref-panel"><h3><Sparkles size={15} /> Inspektur Node & Rekomendasi AI</h3><div className="ref-node"><b><Network size={14} /> {selected}</b><p>Konsep terpilih terhubung dengan materi perkuliahan, catatan, dan tugas terkait.</p><small>Nodes: Catatan Pertemuan 6</small><small>Tugas Telesai: 3 · Topik Utama: 1</small></div><h3>Rekomendasi Hubungan AI</h3>{[`Hubungkan "Rekursi" dengan "Teori Graf (Pohon)"`, `Hubungkan "ERD" dengan "Proyek Akhir Basis Data"`].map(x => <button className="ref-suggest" key={x} onClick={() => setSelected(x)}> {x}　＋ Hubungkan</button>)}<h3>Statistik Keterkaitan</h3><div className="ref-mini-stats"><b>{nodes.length + 26}<small>Total Nodes</small></b><b>68<small>Koneksi</small></b><b>4<small>Klaster Utama</small></b></div></aside></div>
+            <div className="ref-title">
+                <div>
+                    <h1>Peta Konsep & Knowledge Graph</h1>
+                    <p>Visualisasikan hubungan antar catatan digital, mata kuliah, dan konsep secara interaktif. {savingGraph ? '· Menyimpan ke Netlify Blobs...' : ''}</p>
+                </div>
+                <button className="ref-primary" onClick={() => setShowAdd(true)} disabled={savingGraph}><Plus size={15} /> Buat Node Baru</button>
+                <button className="ref-secondary" onClick={() => setLayoutSeed(s => s + 1)}>↻ Auto-Arrange</button>
+                <button className="ref-secondary" onClick={handleExportSvg}><Download size={15} /> Ekspor SVG</button>
+            </div>
+            <div className="ref-graph-grid">
+                <section className="ref-panel">
+                    <div className="ref-panel-head" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <div>
+                            <h3>Kanvas Knowledge Graph & Peta Konsep</h3>
+                            <small>Terhubung otomatis dengan {notes.length} catatan digital · Zoom {Math.round(zoom * 100)}%</small>
+                        </div>
+                        <select
+                            value={graphCourse}
+                            onChange={e => setGraphCourse(e.target.value)}
+                            className="ref-secondary"
+                            style={{ padding: '6px 10px', borderRadius: 7 }}
+                        >
+                            {courseList.map(c => <option key={c} value={c} style={{ background: '#121a29', color: '#e8efff' }}>{c}</option>)}
+                        </select>
+                    </div>
+                    <div className="ref-graph">
+                        <svg ref={svgRef} viewBox="0 0 780 500" preserveAspectRatio="xMidYMid meet">
+                            <defs>
+                                <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                                    <path d="M0,0 L0,6 L7,3 z" fill="#8c79ef" />
+                                </marker>
+                            </defs>
+                            <g transform={`translate(390, 250) scale(${zoom}) translate(-390, -250)`}>
+                                {graphEdges.map(([a, b], i) => {
+                                    const activeEdge = selectedNode && (a.label === selectedNode.label || b.label === selectedNode.label);
+                                    return (
+                                        <line
+                                            key={i}
+                                            x1={a.x}
+                                            y1={a.y}
+                                            x2={b.x}
+                                            y2={b.y}
+                                            stroke={activeEdge ? '#c4b5fd' : '#8878df'}
+                                            strokeWidth={activeEdge ? '2.2' : '1.4'}
+                                            opacity={activeEdge ? '0.95' : '0.65'}
+                                            markerEnd="url(#arr)"
+                                        />
+                                    );
+                                })}
+                                {graphNodes.map(n => {
+                                    const w = Math.max(114, Math.min(205, n.label.length * 7.2 + 26));
+                                    const h = n.kind === 'core' ? 32 : 28;
+                                    const isSel = selectedNode?.label === n.label;
+                                    return (
+                                        <g key={n.id} onClick={() => setSelected(n.label)} style={{ cursor: 'pointer' }}>
+                                            <rect
+                                                x={n.x - w / 2}
+                                                y={n.y - h / 2}
+                                                width={w}
+                                                height={h}
+                                                rx={8}
+                                                fill={kindFill(n.kind, n.course)}
+                                                stroke={isSel ? '#ffffff' : '#a99cff'}
+                                                strokeWidth={isSel ? 2.2 : 1}
+                                            />
+                                            <text x={n.x} y={n.y + 4} textAnchor="middle" fontSize={n.kind === 'core' ? 11.5 : 10} fill="#ffffff">
+                                                {n.label.length > 26 ? n.label.slice(0, 24) + '…' : n.label}
+                                            </text>
+                                        </g>
+                                    );
+                                })}
+                            </g>
+                        </svg>
+                    </div>
+                    <div className="ref-graph-tools" style={{ flexWrap: 'wrap' }}>
+                        <button type="button" title="Perbesar" onClick={() => setZoom(z => Math.min(1.6, +(z + 0.15).toFixed(2)))}>＋</button>
+                        <button type="button" title="Perkecil" onClick={() => setZoom(z => Math.max(0.65, +(z - 0.15).toFixed(2)))}>－</button>
+                        <button type="button" title="Reset Zoom" onClick={() => setZoom(1)}>↻</button>
+                        <button type="button" onClick={() => setLayoutMode(m => m === 'radial' ? 'cluster' : m === 'cluster' ? 'hierarchy' : 'radial')}>
+                            Mode: {layoutMode === 'radial' ? 'Radial' : layoutMode === 'cluster' ? 'Klaster' : 'Hierarki'}
+                        </button>
+                        <input
+                            value={graphSearch}
+                            onChange={e => setGraphSearch(e.target.value)}
+                            placeholder="Cari topik atau catatan..."
+                        />
+                    </div>
+                </section>
+                <aside className="ref-panel">
+                    <h3><Network size={15} /> Inspektur Node</h3>
+                    {selectedNode && (
+                        <div className="ref-node">
+                            <b><Network size={14} /> {selectedNode.label}</b>
+                            <small style={{ marginTop: 4 }}>Mata Kuliah / Topik: {selectedNode.course}</small>
+                            <small>Jenis Node: {selectedNode.kind === 'note' ? 'Catatan Digital' : selectedNode.kind === 'course' ? 'Mata Kuliah' : selectedNode.kind === 'core' ? 'Pusat Kurikulum' : 'Konsep Tambahan'}</small>
+                            {selectedNode.note && (
+                                <>
+                                    <p style={{ marginTop: 8, whiteSpace: 'pre-wrap', maxHeight: 110, overflow: 'auto' }}>
+                                        {selectedNode.note.content || '(Catatan belum memiliki isi teks)'}
+                                    </p>
+                                    <div style={{ marginTop: 10 }}>
+                                        <small style={{ display: 'block', marginBottom: 6 }}>
+                                            Checklist Catatan ({activeNoteChecklist.filter(c => c.done).length}/{activeNoteChecklist.length} selesai)
+                                        </small>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                            {activeNoteChecklist.map(item => (
+                                                <label
+                                                    key={item.id}
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: 6,
+                                                        fontSize: 11,
+                                                        cursor: 'pointer',
+                                                        textDecoration: item.done ? 'line-through' : 'none',
+                                                        opacity: item.done ? 0.72 : 1,
+                                                    }}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={item.done}
+                                                        onChange={() => handleToggleChecklistItem(item.id)}
+                                                    />
+                                                    <span>{item.text}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                        <form onSubmit={handleAddChecklistItem} style={{ display: 'flex', gap: 6, marginTop: 7 }}>
+                                            <input
+                                                value={newChecklistText}
+                                                onChange={e => setNewChecklistText(e.target.value)}
+                                                placeholder="Tambah item checklist..."
+                                                style={{ flex: 1, minWidth: 0, background: '#0c1428', border: '1px solid #33425e', borderRadius: 6, padding: '5px 7px', color: '#fff', fontSize: 11 }}
+                                            />
+                                            <button type="submit" className="ref-secondary" style={{ padding: '5px 8px', fontSize: 11 }}>
+                                                + Item
+                                            </button>
+                                        </form>
+                                    </div>
+                                </>
+                            )}
+                            {selectedNode.kind === 'note' && onNavigatePage && (
+                                <button type="button" className="ref-secondary" style={{ marginTop: 10, width: '100%' }} onClick={() => onNavigatePage('Catatan Digital')}>
+                                    Edit di Catatan Digital →
+                                </button>
+                            )}
+                        </div>
+                    )}
+                    <h3 style={{ marginTop: 12 }}>Hubungkan Node Manual</h3>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                        <select
+                            value={connectTarget}
+                            onChange={e => setConnectTarget(e.target.value)}
+                            style={{ flex: 1, minWidth: 0, background: '#0c1428', border: '1px solid #33425e', borderRadius: 7, padding: '7px 8px', color: '#fff', fontSize: 11 }}
+                        >
+                            <option value="">Pilih node tujuan...</option>
+                            {graphNodes.filter(n => n.label !== selectedNode?.label).map(n => <option key={n.id} value={n.label}>{n.label}</option>)}
+                        </select>
+                        <button type="button" className="ref-secondary" style={{ padding: '7px 10px' }} onClick={handleConnectManual} disabled={savingGraph}>+ Hubungkan</button>
+                    </div>
+                    {relatedNodes.length > 0 && (
+                        <>
+                            <h3 style={{ marginTop: 12 }}>Node Terhubung ({relatedNodes.length})</h3>
+                            {relatedNodes.slice(0, 5).map(r => (
+                                <button key={r.id} type="button" className="ref-suggest" onClick={() => setSelected(r.label)}>
+                                    {r.label} <small style={{ display: 'inline', color: '#9bb0d3' }}>· {r.course}</small>
+                                </button>
+                            ))}
+                        </>
+                    )}
+                    <h3 style={{ marginTop: 12 }}>Statistik Keterkaitan</h3>
+                    <div className="ref-mini-stats">
+                        <b>{graphNodes.length}<small>Nodes Tampil</small></b>
+                        <b>{graphEdges.length}<small>Koneksi</small></b>
+                        <b>{Math.max(1, courseList.length - 1)}<small>Mata Kuliah</small></b>
+                    </div>
+                </aside>
+            </div>
         </>}
+
         {page === 'Jadwal Mingguan & Beban' && <>
             <div className="ref-tabs">{tabs.slice(0, 4).map(t => <span key={t}>{t}</span>)}<b><CalendarDays size={14} /> Jadwal Mingguan & Beban</b></div>
             <div className="ref-title"><div><h1>Jadwal Mingguan & Penyeimbang Beban Kuliah</h1><p>Pantau distribusi jam kuliah, tugas, dan seimbangkan beban belajar harian agar tidak burnout ✨</p></div><button className="ref-primary" onClick={() => setShowAdd(true)}><Plus size={15} /> Tambah Kegiatan/Kuliah</button><button className="ref-secondary"><Sparkles size={15} /> Optimalkan Beban (AI)</button></div>
             <div className="ref-stats thesis"><article><small>Total Jam Belajar / Minggu</small><strong>28.5 Jam</strong><small>18 Jam Kuliah · 10.5 Jam Tugas</small></article><article><small>Status Keseimbangan Beban</small><strong className="green">● Seimbang (Optimal)</strong><small>Rata-rata 4.5 jam/hari · Beban merata</small></article><article><small>Deteksi Bentrok & Overload</small><strong>0 Bentrok · 1 Hari Padat</strong><small>Kamis · 7 jam</small></article><article><small>Slot Kosong Terbaik</small><strong>14 Jam Tersedia</strong><small>Rekomendasi slot: Sel & Kam sore</small></article></div>
             <div className="ref-week-grid"><section className="ref-panel"><h3><CalendarDays size={15} /> Kalender Jadwal Mingguan & Distribusi Beban</h3><div className="ref-week"><div className="ref-hours">{Array.from({ length: 11 }, (_, i) => <span key={i}>{String(i + 8).padStart(2, '0')}:00</span>)}</div>{days.map((d, i) => <div className="ref-day" key={d}><b>{d}</b>{agenda.filter(a => a.day === i).map((a, j) => <div key={j} className={'ref-event ' + a.c} style={{ top: `${(parseInt(a.time.slice(0, 2)) - 8) * 52 + 28}px`, height: a.time.includes('13:') ? 82 : 72 }}><b>{a.time}</b><strong>{a.name}</strong><small>{a.kind}</small></div>)}</div>)}</div></section><aside><section className="ref-panel"><h3>Penyeimbang Beban Harian</h3>{days.map((d, i) => <div className="ref-load" key={d}><span>{d}</span><div><i style={{ width: [72, 68, 88, 100, 55, 35][i] + '%' }} /></div><small>{[4.5, 4.5, 5.5, 7, 4, 2][i]}j</small><em>{i === 3 ? 'Beban Tinggi' : i === 2 ? 'Agak Padat' : 'Optimal'}</em></div>)}</section><section className="ref-panel"><h3><Clock3 size={15} /> Deteksi Bentrok & Rekomendasi Slot Kosong</h3><p className="green">✓ Bebas Bentrok Jadwal Kuliah Utama</p><p>⚠ Kamis sore berpotensi overload</p><p>Rekomendasi Slot Fokus Mandiri: Selasa 14:00–15:30</p><p>Jumat 14:00–16:00</p></section><section className="ref-panel"><h3>Analisis Beban Mingguan</h3><p>Distribusi jam kuliah dan tugas terpantau seimbang. Pastikan istirahat cukup di hari Rabu.</p></section></aside></div>
         </>}
-        {showAdd && <div className="ref-modal-back" onClick={() => setShowAdd(false)}><div className="ref-modal" onClick={e => e.stopPropagation()}><button className="ref-close" onClick={() => setShowAdd(false)}><X size={18} /></button><h3>{page === 'Peta Konsep & Knowledge Graph' ? 'Buat Node Baru' : page === 'Skripsi & Tugas Akhir' ? 'Tambah Target / Bab' : 'Tambah Item Baru'}</h3><input autoFocus value={newNode} onChange={e => setNewNode(e.target.value)} placeholder="Masukkan nama..." /><button className="ref-primary" onClick={() => { if (newNode.trim() && page === 'Peta Konsep & Knowledge Graph') setNodes([...nodes, newNode.trim()]); setNewNode(''); setShowAdd(false) }}><Check size={15} /> Simpan</button></div></div>}
+
+        {showAdd && <div className="ref-modal-back" onClick={() => setShowAdd(false)}><div className="ref-modal" onClick={e => e.stopPropagation()}><button className="ref-close" onClick={() => setShowAdd(false)}><X size={18} /></button><h3>{page === 'Peta Konsep & Knowledge Graph' ? 'Buat Node Baru' : page === 'Skripsi & Tugas Akhir' ? 'Tambah Target / Bab' : 'Tambah Item Baru'}</h3><input autoFocus value={newNode} onChange={e => setNewNode(e.target.value)} placeholder="Masukkan nama konsep / node..." />{page === 'Peta Konsep & Knowledge Graph' && <input value={newNodeCourse} onChange={e => setNewNodeCourse(e.target.value)} placeholder="Mata kuliah (mis. Basis Data)" />}<button className="ref-primary" onClick={handleCreateNode}><Check size={15} /> Simpan</button></div></div>}
     </div>;
 }

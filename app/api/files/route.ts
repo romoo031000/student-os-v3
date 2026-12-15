@@ -1,74 +1,72 @@
+import { NextRequest, NextResponse } from 'next/server';
 import { getStore } from '@netlify/blobs';
 
-export const dynamic = 'force-dynamic';
-
-const MAX = 5 * 1024 * 1024; // batas 5 MB per file (batas request Netlify Functions ~6 MB)
-
-const allowed = (req: Request) => {
-  const code = process.env.APP_PASSCODE;
-  return !code || req.headers.get('x-passcode') === code;
+export type GraphPersistencePayload = {
+  customNodes: { label: string; course: string }[];
+  manualEdges: [string, string][];
 };
-const store = () => getStore('student-os-files');
-const unauthorized = () => Response.json({ error: 'unauthorized' }, { status: 401 });
 
-// GET            -> daftar file
-// GET ?key=...   -> unduh file
-export async function GET(req: Request) {
-  if (!allowed(req)) return unauthorized();
-  try {
-    const s = store();
-    const key = new URL(req.url).searchParams.get('key');
-    if (key) {
-      const res = await s.getWithMetadata(key, { type: 'arrayBuffer' });
-      if (!res) return Response.json({ error: 'not found' }, { status: 404 });
-      const m: any = res.metadata || {};
-      return new Response(res.data, {
-        headers: {
-          'Content-Type': m.type || 'application/octet-stream',
-          'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(m.name || 'file')}`,
-        },
-      });
-    }
-    const { blobs } = await s.list();
-    const files = (
-      await Promise.all(
-        blobs.map(async b => {
-          const meta: any = (await s.getMetadata(b.key))?.metadata || {};
-          return { key: b.key, name: meta.name || b.key, size: Number(meta.size) || 0, type: meta.type || '', at: meta.at || '', cat: meta.cat || '' };
-        })
-      )
-    ).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    return Response.json({ enabled: true, files });
-  } catch {
-    return Response.json({ enabled: false });
-  }
+const STORE_NAME = 'student-os-knowledge-graph';
+const BLOB_KEY = 'graph-state';
+
+function isAuthorized(req: NextRequest): boolean {
+  const requiredPasscode = process.env.APP_PASSCODE;
+  if (!requiredPasscode) return true;
+  const provided = req.headers.get('x-passcode') || '';
+  return provided === requiredPasscode;
 }
 
-// POST: body = isi file mentah, nama file di header x-filename (URL-encoded)
-export async function POST(req: Request) {
-  if (!allowed(req)) return unauthorized();
+function getGraphStore() {
+  if (process.env.NETLIFY_BLOBS_CONTEXT) {
+    return getStore(STORE_NAME);
+  }
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_API_TOKEN || process.env.NETLIFY_AUTH_TOKEN;
+  if (siteID && token) {
+    return getStore({ name: STORE_NAME, siteID, token });
+  }
+  return getStore(STORE_NAME);
+}
+
+export async function GET(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
-    const buf = await req.arrayBuffer();
-    if (buf.byteLength > MAX) return Response.json({ error: 'too large' }, { status: 413 });
-    const name = decodeURIComponent(req.headers.get('x-filename') || 'file');
-    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    await store().set(key, buf, {
-      metadata: { name, size: buf.byteLength, type: req.headers.get('content-type') || 'application/octet-stream', at: new Date().toISOString(), cat: decodeURIComponent(req.headers.get('x-category') || '') },
+    const store = getGraphStore();
+    const saved = (await store.get(BLOB_KEY, { type: 'json' })) as GraphPersistencePayload | null;
+    return NextResponse.json({
+      enabled: true,
+      customNodes: Array.isArray(saved?.customNodes) ? saved.customNodes : [],
+      manualEdges: Array.isArray(saved?.manualEdges) ? saved.manualEdges : [],
     });
-    return Response.json({ ok: true, key });
-  } catch {
-    return Response.json({ enabled: false }, { status: 503 });
+  } catch (err) {
+    console.error('GET /api/graph error:', err);
+    return NextResponse.json(
+      { error: 'Gagal memuat data Knowledge Graph dari Netlify Blobs.' },
+      { status: 500 }
+    );
   }
 }
 
-export async function DELETE(req: Request) {
-  if (!allowed(req)) return unauthorized();
+export async function POST(req: NextRequest) {
+  if (!isAuthorized(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
-    const key = new URL(req.url).searchParams.get('key');
-    if (!key) return Response.json({ error: 'missing key' }, { status: 400 });
-    await store().delete(key);
-    return Response.json({ ok: true });
-  } catch {
-    return Response.json({ enabled: false }, { status: 503 });
+    const body = (await req.json()) as Partial<GraphPersistencePayload>;
+    const payload: GraphPersistencePayload = {
+      customNodes: Array.isArray(body.customNodes) ? body.customNodes : [],
+      manualEdges: Array.isArray(body.manualEdges) ? body.manualEdges : [],
+    };
+    const store = getGraphStore();
+    await store.setJSON(BLOB_KEY, payload);
+    return NextResponse.json({ ok: true, ...payload });
+  } catch (err) {
+    console.error('POST /api/graph error:', err);
+    return NextResponse.json(
+      { error: 'Gagal menyimpan data Knowledge Graph ke Netlify Blobs.' },
+      { status: 500 }
+    );
   }
 }

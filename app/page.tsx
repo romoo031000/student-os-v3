@@ -1,15 +1,17 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Finance from './finance';
 import DashboardModes from './DashboardModes';
-import ReferenceScreens from './ReferenceScreens';
+import JadwalMingguan from './JadwalMingguan';
+import ReferenceScreens, { type GraphStatePayload, type NoteChecklistItem } from './ReferenceScreens';
 import { localList, localPut, localGet, localDelete } from './docStore';
-import { Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, Cloud, Command, FileText, FolderOpen, GraduationCap, Network, CalendarRange, LayoutDashboard, LogOut, Menu, MessageSquareText, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap } from 'lucide-react';
+import { Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, FileText, FolderOpen, GraduationCap, Network, LayoutDashboard, Menu, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap } from 'lucide-react';
 
 type Task = { id: string; title: string; course: string; due: string; priority: 'low' | 'medium' | 'high'; status: 'todo' | 'doing' | 'done' };
 type Schedule = { id: string; title: string; lecturer: string; room: string; day: number; start: string; end: string; color: string };
 type Activity = { id: string; title: string; category: string; date: string; start: string; end: string; place: string; remind: number; done: boolean };
-type Note = { id: string; title: string; course: string; content: string; updated: string };
+type Note = { id: string; title: string; course: string; content: string; updated: string; links?: string[]; checklist?: NoteChecklistItem[] };
+
 const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const td = new Date().getDay();
 const initialSchedules: Schedule[] = [
@@ -33,12 +35,34 @@ const initialTasks: Task[] = [
     { id: 't3', title: 'Review Jurnal AI', course: 'AI & Machine Learning', due: dIso(3), priority: 'low', status: 'todo' },
     ...Array.from({ length: 12 }, (_, i) => ({ id: 'd' + i, title: 'Tugas selesai ' + (i + 1), course: 'Umum', due: dIso(-i - 1), priority: 'low' as const, status: 'done' as const }))
 ];
-const nav = [['Dashboard', LayoutDashboard], ['Jadwal Kuliah', BookOpen], ['Jadwal Kegiatan', Clock3], ['Kalender Akademik', CalendarDays], ['Tugas & Deadline', CheckCircle2], ['Catatan Digital', NotebookPen], ['Dokumen', FolderOpen], ['Skripsi & Tugas Akhir', GraduationCap], ['Peta Konsep & Knowledge Graph', Network], ['Ujian', GraduationCap], ['Keuangan', Wallet], ['Focus Mode', Timer], ['AI Assistant', Sparkles], ['Statistik', TrendingUp], ['Notifikasi', Bell], ['Pengaturan', Settings]] as const;
+const nav = [['Dashboard', LayoutDashboard], ['Jadwal Kuliah', BookOpen], ['Kalender Akademik', CalendarDays], ['Tugas & Deadline', CheckCircle2], ['Catatan Digital', NotebookPen], ['Dokumen', FolderOpen], ['Skripsi & Tugas Akhir', GraduationCap], ['Peta Konsep & Knowledge Graph', Network], ['Ujian', GraduationCap], ['Keuangan', Wallet], ['Focus Mode', Timer], ['AI Assistant', Sparkles], ['Statistik', TrendingUp], ['Notifikasi', Bell], ['Pengaturan', Settings]] as const;
 const uid = () => Math.random().toString(36).slice(2, 10);
+const nowStamp = () => new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const today = new Date();
+
 export default function Home() {
     const [page, setPage] = useState('Dashboard'), [mobileNav, setMobileNav] = useState(false);
-    const [schedules, setSchedules] = useState<Schedule[]>(initialSchedules), [tasks, setTasks] = useState<Task[]>(initialTasks), [notes, setNotes] = useState<Note[]>([{ id: 'n1', title: 'Ide project semester', course: 'Umum', content: 'Catatan dan ide penting untuk semester ini...', updated: 'Baru saja' }]);
+    const [schedules, setSchedules] = useState<Schedule[]>(initialSchedules), [tasks, setTasks] = useState<Task[]>(initialTasks);
+    const [notes, setNotes] = useState<Note[]>([
+        {
+            id: 'n1',
+            title: 'Ide project semester',
+            course: 'Pemrograman Web',
+            content: 'Rancang fitur dashboard mahasiswa terintegrasi dengan peta konsep mata kuliah.',
+            updated: 'Baru saja',
+            links: ['Basis Data'],
+            checklist: [
+                { id: 'c1', text: 'Susun wireframe dashboard & peta konsep', done: true },
+                { id: 'c2', text: 'Hubungkan relasi antar catatan mata kuliah', done: false },
+            ],
+        }
+    ]);
+    const [noteFilter, setNoteFilter] = useState('Semua');
+    const [linkPick, setLinkPick] = useState<Record<string, string>>({});
+    const [checklistDraft, setChecklistDraft] = useState<Record<string, string>>({});
+    const [focusGraphNode, setFocusGraphNode] = useState<string | null>(null);
+    const [graphState, setGraphState] = useState<GraphStatePayload | null>(null);
+
     const [query, setQuery] = useState(''), [showModal, setShowModal] = useState(false), [modalType, setModalType] = useState<'task' | 'schedule' | 'note' | 'activity'>('task'), [formTitle, setFormTitle] = useState(''), [formCourse, setFormCourse] = useState(''), [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10)), [formPriority, setFormPriority] = useState<'low' | 'medium' | 'high'>('medium'), [formDay, setFormDay] = useState(1), [formStart, setFormStart] = useState('09:00'), [formEnd, setFormEnd] = useState('10:30'), [formRoom, setFormRoom] = useState(''), [editId, setEditId] = useState<string | null>(null), [courseOther, setCourseOther] = useState(false), [actCat, setActCat] = useState('Organisasi'), [actPlace, setActPlace] = useState(''), [actRemind, setActRemind] = useState(30);
     const [focusSeconds, setFocusSeconds] = useState(25 * 60), [focusRunning, setFocusRunning] = useState(false), [focusLabel, setFocusLabel] = useState('Sesi belajar'), [focusMode, setFocusMode] = useState<'focus' | 'short' | 'long'>('focus');
     const [chat, setChat] = useState<{ role: 'user' | 'assistant'; content: string }[]>([{ role: 'assistant', content: 'Halo! Aku Student OS AI. Aku bisa membantu merangkum materi, menjelaskan konsep, membuat kuis latihan, dan menyusun rencana belajar. Ada yang ingin kamu pelajari?' }]);
@@ -67,19 +91,68 @@ export default function Home() {
         return out.sort((a, b) => a.key - b.key);
     })();
     const openEditActivity = (a: Activity) => { setModalType('activity'); setEditId(a.id); setFormTitle(a.title); setActCat(a.category); setFormDate(a.date); setFormStart(a.start); setFormEnd(a.end); setActPlace(a.place); setActRemind(a.remind); setShowModal(true); };
-    const courseOptions = Array.from(new Set(schedules.map(x => x.title).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-    const daySchedules = schedules.filter(s => s.day === today.getDay()).sort((a, b) => a.start.localeCompare(b.start));
-    const greeting = today.getHours() < 11 ? 'Selamat pagi' : today.getHours() < 15 ? 'Selamat siang' : today.getHours() < 18 ? 'Selamat sore' : 'Selamat malam';
+    const courseOptions = Array.from(new Set([...schedules.map(x => x.title), ...notes.map(n => n.course)].filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    const noteCourses = useMemo(() => ['Semua', ...Array.from(new Set(notes.map(n => n.course || 'Umum')))], [notes]);
+    const filteredNotes = useMemo(() => notes.filter(n => {
+        const c = n.course || 'Umum';
+        const matchCourse = noteFilter === 'Semua' || c === noteFilter;
+        const matchQuery = !query.trim() || (n.title + ' ' + c + ' ' + n.content + ' ' + (n.links || []).join(' ') + ' ' + (n.checklist || []).map(ch => ch.text).join(' ')).toLowerCase().includes(query.toLowerCase());
+        return matchCourse && matchQuery;
+    }), [notes, noteFilter, query]);
+    const updateNote = (id: string, patch: Partial<Note>) => setNotes(v => v.map(x => x.id === id ? { ...x, ...patch, updated: nowStamp() } : x));
+    const addNoteLink = (noteId: string, target: string) => {
+        const clean = target.trim();
+        if (!clean) return;
+        setNotes(v => v.map(x => {
+            if (x.id !== noteId) return x;
+            const current = x.links || [];
+            if (current.some(l => l.toLowerCase() === clean.toLowerCase())) return x;
+            return { ...x, links: [...current, clean], updated: nowStamp() };
+        }));
+        setLinkPick(p => ({ ...p, [noteId]: '' }));
+    };
+    const removeNoteLink = (noteId: string, target: string) => {
+        setNotes(v => v.map(x => x.id !== noteId ? x : { ...x, links: (x.links || []).filter(l => l !== target), updated: nowStamp() }));
+    };
+    const addChecklistToNote = useCallback((noteId: string, text: string) => {
+        const clean = text.trim();
+        if (!clean) return;
+        setNotes(v => v.map(x => {
+            if (x.id !== noteId) return x;
+            const nextList = [...(x.checklist || []), { id: 'chk-' + uid(), text: clean, done: false }];
+            return { ...x, checklist: nextList, updated: nowStamp() };
+        }));
+        setChecklistDraft(p => ({ ...p, [noteId]: '' }));
+    }, []);
+    const toggleChecklistInNote = useCallback((noteId: string, itemId: string) => {
+        setNotes(v => v.map(x => {
+            if (x.id !== noteId) return x;
+            const nextList = (x.checklist || []).map(ch => ch.id === itemId ? { ...ch, done: !ch.done } : ch);
+            return { ...x, checklist: nextList, updated: nowStamp() };
+        }));
+    }, []);
+    const deleteChecklistInNote = useCallback((noteId: string, itemId: string) => {
+        setNotes(v => v.map(x => {
+            if (x.id !== noteId) return x;
+            const nextList = (x.checklist || []).filter(ch => ch.id !== itemId);
+            return { ...x, checklist: nextList, updated: nowStamp() };
+        }));
+    }, []);
+    const openInGraph = (label: string) => {
+        setFocusGraphNode(label);
+        setPage('Peta Konsep & Knowledge Graph');
+    };
+
     const addItem = async () => {
         if (!formTitle.trim()) return;
         if (modalType === 'activity') { if (formEnd && formEnd <= formStart) { setNotice('Jam selesai harus setelah jam mulai.'); return; } const a: Activity = { id: editId || uid(), title: formTitle, category: actCat, date: formDate, start: formStart, end: formEnd, place: actPlace, remind: actRemind, done: editId ? (activities.find(x => x.id === editId)?.done || false) : false }; const wasEdit = !!editId; setActivities(v => wasEdit ? v.map(x => x.id === a.id ? a : x) : [...v, a]); setShowModal(false); setFormTitle(''); setEditId(null); setNotice(wasEdit ? 'Kegiatan berhasil diubah.' : 'Kegiatan ditambahkan.' + (actRemind ? ' Pengingat aktif.' : '')); return; }
-        if (modalType === 'task') { const t: Task = { id: uid(), title: formTitle, course: formCourse, due: formDate, priority: formPriority, status: 'todo' }; setTasks(v => [t, ...v]); } else if (modalType === 'note') { const n: Note = { id: uid(), title: formTitle, course: formCourse, content: '', updated: 'Baru saja' }; setNotes(v => [n, ...v]); } else { if (formEnd <= formStart) { setNotice('Jam selesai harus setelah jam mulai.'); return; } if (editId) { const old = schedules.find(x => x.id === editId); const s: Schedule = { id: editId, title: formTitle, lecturer: formCourse, room: formRoom, day: formDay, start: formStart, end: formEnd, color: old?.color || '#6D93FF' }; setSchedules(v => v.map(x => x.id === editId ? s : x)); } else { const s: Schedule = { id: uid(), title: formTitle, lecturer: formCourse, room: formRoom, day: formDay, start: formStart, end: formEnd, color: '#6D93FF' }; setSchedules(v => [...v, s]); } } const wasEdit = !!editId; setShowModal(false); setFormTitle(''); setFormCourse(''); setFormRoom(''); setEditId(null); setNotice(wasEdit ? 'Jadwal berhasil diubah.' : 'Data berhasil ditambahkan.');
+        if (modalType === 'task') { const t: Task = { id: uid(), title: formTitle, course: formCourse, due: formDate, priority: formPriority, status: 'todo' }; setTasks(v => [t, ...v]); } else if (modalType === 'note') { const n: Note = { id: uid(), title: formTitle.trim(), course: formCourse.trim() || 'Umum', content: '', updated: 'Baru saja', links: [], checklist: [] }; setNotes(v => [n, ...v]); } else { if (formEnd <= formStart) { setNotice('Jam selesai harus setelah jam mulai.'); return; } if (editId) { const old = schedules.find(x => x.id === editId); const s: Schedule = { id: editId, title: formTitle, lecturer: formCourse, room: formRoom, day: formDay, start: formStart, end: formEnd, color: old?.color || '#6D93FF' }; setSchedules(v => v.map(x => x.id === editId ? s : x)); } else { const s: Schedule = { id: uid(), title: formTitle, lecturer: formCourse, room: formRoom, day: formDay, start: formStart, end: formEnd, color: '#6D93FF' }; setSchedules(v => [...v, s]); } } const wasEdit = !!editId; setShowModal(false); setFormTitle(''); setFormCourse(''); setFormRoom(''); setEditId(null); setNotice(wasEdit ? 'Jadwal berhasil diubah.' : 'Data berhasil ditambahkan.');
     };
     const toggleTask = async (id: string) => { const t = tasks.find(x => x.id === id); if (!t) return; const status = t.status === 'done' ? 'todo' : 'done'; setTasks(v => v.map(x => x.id === id ? { ...x, status } : x)); };
     const deleteTask = async (id: string) => { setTasks(v => v.filter(x => x.id !== id)); };
     const sendChat = async () => { if (!chatInput.trim() || chatLoading) return; const next = [...chat, { role: 'user' as const, content: chatInput }]; setChat(next); setChatInput(''); setChatLoading(true); try { const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next }) }); const data = await r.json(); setChat(v => [...v, { role: 'assistant', content: data.reply || data.error || 'Terjadi kesalahan.' }]); } catch { setChat(v => [...v, { role: 'assistant', content: 'Tidak dapat terhubung ke layanan AI.' }]); } finally { setChatLoading(false); } };
-    const exportBackup = () => { const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), schedules, tasks, notes, activities }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'student-os-backup.json'; a.click(); URL.revokeObjectURL(a.href); };
-    const importBackup = (f?: File) => { if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(String(r.result)); if (d.tasks) setTasks(d.tasks); if (d.schedules) setSchedules(d.schedules); if (d.notes) setNotes(d.notes); if (d.activities) setActivities(d.activities); setNotice('Backup berhasil dipulihkan ke tampilan ini.'); } catch { setNotice('File backup tidak valid.'); } }; r.readAsText(f); };
+    const exportBackup = () => { const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), schedules, tasks, notes, activities, graph: graphState }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'student-os-backup.json'; a.click(); URL.revokeObjectURL(a.href); };
+    const importBackup = (f?: File) => { if (!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(String(r.result)); if (d.tasks) setTasks(d.tasks); if (d.schedules) setSchedules(d.schedules); if (d.notes) setNotes(d.notes); if (d.activities) setActivities(d.activities); if (d.graph) setGraphState(d.graph); setNotice('Backup berhasil dipulihkan ke tampilan ini.'); } catch { setNotice('File backup tidak valid.'); } }; r.readAsText(f); };
     const openAdd = (type: 'task' | 'schedule' | 'note' | 'activity') => { setFormDate(lIso()); setActCat('Organisasi'); setActPlace(''); setActRemind(30); setModalType(type); setEditId(null); setCourseOther(false); setFormTitle(''); setFormCourse(''); setFormRoom(''); const d = new Date().getDay(); setFormDay(d >= 1 && d <= 6 ? d : 1); setFormStart('09:00'); setFormEnd('10:30'); setShowModal(true); };
     const openEditSchedule = (s: Schedule) => { setModalType('schedule'); setEditId(s.id); setFormTitle(s.title); setFormCourse(s.lecturer); setFormRoom(s.room); setFormDay(s.day); setFormStart(s.start); setFormEnd(s.end); setShowModal(true); };
     const calendarCells = () => { const first = new Date(month.getFullYear(), month.getMonth(), 1).getDay(); const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(); return [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)]; };
@@ -93,26 +166,145 @@ export default function Home() {
     const downloadDoc = async (d: { key: string; name: string; local?: boolean }) => { try { let b: Blob | null; if (d.local || !cloud) { b = await localGet(d.key); if (!b) { setNotice('Gagal mengunduh file.'); return; } } else { const r = await fetch('/api/files?key=' + encodeURIComponent(d.key), { headers: { 'x-passcode': pc() } }); if (!r.ok) { setNotice('Gagal mengunduh file.'); return; } b = await r.blob(); } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = d.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } catch { setNotice('Gagal mengunduh file.'); } };
     const deleteDoc = async (d: { key: string; local?: boolean }) => { setDocs(v => v.filter(x => x.key !== d.key)); try { if (d.local || !cloud) await localDelete(d.key); else await fetch('/api/files?key=' + encodeURIComponent(d.key), { method: 'DELETE', headers: { 'x-passcode': pc() } }); } catch { } };
     useEffect(() => { if (!cloud || cloudReady) loadDocs(); }, [cloud, cloudReady]);
-    const loadCloud = async () => { try { const r = await fetch('/api/data', { headers: { 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) return; const j = await r.json(); if (!j.enabled) return; setNeedPass(false); setCloud(true); if (j.data) { if (j.data.tasks) setTasks(j.data.tasks); if (j.data.schedules) setSchedules(j.data.schedules); if (j.data.notes) setNotes(j.data.notes); if (j.data.activities) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloudReady(true); } catch { } };
-    useEffect(() => { loadCloud(); }, []);
+
+    const loadGraphFromBlobs = useCallback(async () => {
+        try {
+            const r = await fetch('/api/graph', { headers: { 'x-passcode': pc() } });
+            if (!r.ok) return;
+            const j = await r.json();
+            if (j?.enabled) {
+                setGraphState({
+                    customNodes: Array.isArray(j.customNodes) ? j.customNodes : [],
+                    manualEdges: Array.isArray(j.manualEdges) ? j.manualEdges : [],
+                });
+            }
+        } catch { }
+    }, []);
+
+    const saveGraphToBlobs = useCallback(async (payload: GraphStatePayload) => {
+        setGraphState(payload);
+        const r = await fetch('/api/graph', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-passcode': pc() },
+            body: JSON.stringify(payload),
+        });
+        if (!r.ok) {
+            throw new Error('Gagal menyimpan Knowledge Graph');
+        }
+    }, []);
+
+    const loadCloud = async () => { try { const r = await fetch('/api/data', { headers: { 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) return; const j = await r.json(); if (!j.enabled) return; setNeedPass(false); setCloud(true); if (j.data) { if (j.data.tasks) setTasks(j.data.tasks); if (j.data.schedules) setSchedules(j.data.schedules); if (j.data.notes) setNotes(j.data.notes); if (j.data.activities) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloudReady(true); await loadGraphFromBlobs(); } catch { } };
+    useEffect(() => { loadCloud(); loadGraphFromBlobs(); }, [loadGraphFromBlobs]);
     useEffect(() => { if (!cloud || !cloudReady) return; setSyncState('saving'); const id = setTimeout(async () => { try { const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-passcode': pc() }, body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }) }); setSyncState(r.ok ? 'saved' : 'error'); } catch { setSyncState('error'); } }, 900); return () => clearTimeout(id); }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
+
     return <div className="app-shell">
         <aside className={`sidebar ${mobileNav ? 'show' : ''}`}><div className="brand"><div className="brand-mark"><GraduationCap size={23} /></div><div><b>Student OS</b><small>Your Academic Life, Organized.</small></div><button className="icon-btn mobile-close" onClick={() => setMobileNav(false)}><X size={18} /></button></div><nav>{nav.map(([label, Icon]) => <button key={label} className={`nav-item ${page === label ? 'active' : ''}`} onClick={() => { setPage(label); setMobileNav(false); }}><Icon size={18} /><span>{label}</span>{label === 'Tugas & Deadline' && pending > 0 && <i>{pending}</i>}{label === 'Notifikasi' && notifs.length > 0 && <i>{notifs.length}</i>}</button>)}</nav><div className="sidebar-bottom"><div className="upgrade-card"><b><Crown size={17} /> Upgrade ke Pro</b><p>Dapatkan fitur premium untuk produktivitas maksimal!</p><button onClick={() => setNotice('Paket Pro belum tersedia di versi demo.')}>Upgrade Sekarang <ChevronRight size={14} /></button></div><div className="profile-mini"><div className="avatar">S</div><div className="profile-copy"><b>Romo acuu</b><small>Mahasiswa</small></div><button className="icon-btn" title="Pengaturan" onClick={() => setPage('Pengaturan')}><MoreHorizontal size={18} /></button></div></div></aside>
         {mobileNav && <div className="scrim" onClick={() => setMobileNav(false)} />}
         <main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20} /></button><div className="searchbox"><Search size={18} /><input placeholder="Cari jadwal, tugas, atau catatan..." value={query} onChange={e => setQuery(e.target.value)} /><kbd>Ctrl + K</kbd></div><div className="top-actions"><Clock /><button className="icon-btn notification-btn" onClick={() => setPage('Notifikasi')}><Bell size={20} />{notifs.length > 0 && <em className="badge">{notifs.length}</em>}</button><span className="vsep" /><button className="icon-btn" title="Tema gelap"><Moon size={19} /></button><span className="vsep" /><div className="top-avatar">{'A'}</div><ChevronDown size={14} /></div></header>
             <div className="content page-anim" key={page}>
                 {page === 'Dashboard' && <DashboardModes defaultOverview={<Dash name="Romo ACUU" schedules={schedules} tasks={tasks} setPage={setPage} openAdd={openAdd} />} tasks={tasks} schedules={schedules} notes={notes} onOpenAddTask={() => openAdd('task')} onNavigatePage={setPage} />}
-                {page === 'Jadwal Kuliah' && <><PageTitle eyebrow="ACADEMIC SCHEDULE" title="Jadwal Kuliah" desc="Atur jadwal perkuliahan dan aktivitas kelasmu." action={<button className="primary" onClick={() => openAdd('schedule')}><Plus size={17} /> Tambah jadwal</button>} /><div className="panel"><div className="week-strip">{days.slice(1).map((d, i) => <div key={d} className={today.getDay() === (i + 1) ? 'day-pill selected' : 'day-pill'}><small>{d.slice(0, 3)}</small><b>{i + 1 + 1}</b></div>)}</div>{days.slice(1).map((d, i) => { const list = schedules.filter(s => s.day === i + 1).sort((a, b) => a.start.localeCompare(b.start)); return <div className="day-group" key={d}><h3>{d}</h3>{list.length ? list.map(s => <div className="schedule-row large" key={s.id}><div className="time-col"><b>{s.start}</b><small>{s.end}</small></div><div className="schedule-stripe" style={{ background: s.color }} /><div className="schedule-info"><b>{s.title}</b><small>{s.lecturer} · {s.room}</small></div><button className="icon-btn" title="Ubah hari & jam" onClick={() => openEditSchedule(s)}><SquarePen size={16} /></button><button className="icon-btn" onClick={() => { setSchedules(v => v.filter(x => x.id !== s.id)); }}><Trash2 size={16} /></button></div>) : <p className="muted-empty">Belum ada jadwal.</p>}</div> })}</div></>}
-                {page === 'Jadwal Kegiatan' && (() => {
-                    const today = lIso(); const sorted = [...activities].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)); const up = sorted.filter(a => !a.done && a.date >= today), past = sorted.filter(a => a.done || a.date < today).reverse(); const groups = Array.from(new Set(up.map(a => a.date)));
-                    const row = (a: Activity) => <div className="schedule-row large" key={a.id} style={a.done ? { opacity: .55 } : undefined}><button className={`task-check ${a.done ? 'checked' : ''}`} title="Tandai selesai" onClick={() => setActivities(v => v.map(x => x.id === a.id ? { ...x, done: !x.done } : x))}>{a.done && <Check size={12} />}</button><div className="time-col"><b>{a.start}</b><small>{a.end}</small></div><div className="schedule-stripe" style={{ background: actCats[a.category] || '#91a0b8' }} /><div className="schedule-info"><b style={a.done ? { textDecoration: 'line-through' } : undefined}>{a.title}</b><small>{a.category}{a.place ? ' · ' + a.place : ''}{a.remind ? ' · 🔔 ' + (remindOpts.find(o => o[0] === a.remind)?.[1] || '') : ''}</small></div><button className="icon-btn" title="Ubah" onClick={() => openEditActivity(a)}><SquarePen size={16} /></button><button className="icon-btn" title="Hapus" onClick={() => setActivities(v => v.filter(x => x.id !== a.id))}><Trash2 size={16} /></button></div>;
-                    return <><PageTitle eyebrow="PERSONAL AGENDA" title="Jadwal Kegiatan" desc="Atur kegiatan di luar kuliah: organisasi, olahraga, belajar kelompok, dan lainnya." action={<button className="primary" onClick={() => openAdd('activity')}><Plus size={17} /> Tambah kegiatan</button>} /><div className="panel">{groups.length ? groups.map(g => <div className="day-group" key={g}><h3>{dayLabel(g)}</h3>{up.filter(a => a.date === g).map(row)}</div>) : <div className="empty-state">Belum ada kegiatan mendatang. Klik "Tambah kegiatan" untuk membuat jadwal.</div>}{past.length > 0 && <div className="day-group"><h3>Selesai / sudah lewat</h3>{past.map(row)}</div>}</div></>;
-                })()}
+                {page === 'Jadwal Kuliah' && <JadwalMingguan schedules={schedules} activities={activities} tasks={tasks} catColors={actCats} onAddClass={() => openAdd('schedule')} onAddActivity={() => openAdd('activity')} onEditClass={openEditSchedule} onDeleteClass={id => setSchedules(v => v.filter(x => x.id !== id))} onEditActivity={openEditActivity} setActivities={setActivities} onNotice={setNotice} />}
                 {page === 'Kalender Akademik' && <><PageTitle eyebrow="PLAN YOUR SEMESTER" title="Kalender Akademik" desc="Lihat jadwal, tenggat tugas, dan agenda penting dalam satu kalender." />{calView === 'minggu' ? <><div className="cal-toggle-bar"><div className="cal-toggle"><button onClick={() => setCalView('bulan')}>Bulan</button><button className="active">Minggu & Beban</button></div></div><ReferenceScreens page="Jadwal Mingguan & Beban" /></> : <div className="panel calendar-panel"><div className="calendar-head"><div><h2>{month.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</h2><p>Kalender akademik personal</p></div><div className="calendar-nav"><div className="cal-toggle"><button className="active" onClick={() => setCalView('bulan')}>Bulan</button><button onClick={() => setCalView('minggu')}>Minggu & Beban</button></div><button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft /></button><button className="icon-btn" onClick={() => setMonth(new Date())}>Hari ini</button><button className="icon-btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight /></button></div></div><div className="calendar-grid">{['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map(d => <b className="weekday" key={d}>{d}</b>)}{calendarCells().map((n, i) => { const date = n ? new Date(month.getFullYear(), month.getMonth(), n) : null; const iso = date?.toISOString().slice(0, 10); const hasTask = tasks.some(t => t.due === iso && t.status !== 'done'); return <div className={`calendar-cell ${n && date?.toDateString() === today.toDateString() ? 'today' : ''}`} key={i}>{n && <><span>{n}</span>{hasTask && <i />}</>}</div> })}</div><div className="calendar-legend"><span><i className="legend-blue" /> Hari ini</span><span><i className="legend-violet" /> Deadline tugas</span></div></div>}</>}
                 {page === 'Tugas & Deadline' && <><PageTitle eyebrow="TASK MANAGEMENT" title="Tugas & Deadline" desc="Kelola pekerjaan, tentukan prioritas, dan selesaikan tepat waktu." action={<button className="primary" onClick={() => openAdd('task')}><Plus size={17} /> Tambah tugas</button>} /><div className="stat-grid compact"><Stat icon={<ListIcon />} label="Semua tugas" value={tasks.length} tone="blue" /><Stat icon={<Clock3 />} label="Belum dikerjakan" value={tasks.filter(t => t.status === 'todo').length} tone="orange" /><Stat icon={<Activity />} label="Sedang dikerjakan" value={tasks.filter(t => t.status === 'doing').length} tone="violet" /><Stat icon={<CheckCircle2 />} label="Selesai" value={completed} tone="green" /></div><div className="task-list panel">{filteredTasks.map(t => <TaskRow key={t.id} task={t} onToggle={toggleTask} onDelete={deleteTask} />)}{!filteredTasks.length && <Empty text="Belum ada tugas yang cocok." />}</div></>}
-                {page === 'Catatan Digital' && <><PageTitle eyebrow="YOUR KNOWLEDGE SPACE" title="Catatan Digital" desc="Simpan ide, materi, dan rangkuman kuliah di satu tempat." action={<button className="primary" onClick={() => openAdd('note')}><Plus size={17} /> Catatan baru</button>} /><div className="notes-grid">{notes.map(n => <article className="note-card" key={n.id}><div className="note-top"><span className="soft-chip">{n.course || 'Umum'}</span><button className="icon-btn" onClick={() => setNotes(v => v.filter(x => x.id !== n.id))}><Trash2 size={15} /></button></div><input className="note-title" value={n.title} onChange={e => setNotes(v => v.map(x => x.id === n.id ? { ...x, title: e.target.value } : x))} /><textarea value={n.content} placeholder="Mulai tulis catatanmu di sini..." onChange={e => setNotes(v => v.map(x => x.id === n.id ? { ...x, content: e.target.value, updated: 'Belum disinkronkan' } : x))} /><small>{n.updated}</small></article>)}<button className="note-card new-note" onClick={() => openAdd('note')}><Plus size={24} /><b>Buat catatan baru</b><small>Tuangkan ide dan materi kuliahmu</small></button></div></>}
+
+                {page === 'Catatan Digital' && <>
+                    <PageTitle eyebrow="YOUR KNOWLEDGE SPACE" title="Catatan Digital" desc="Simpan ide, materi, rangkuman kuliah, checklist, dan tautkan konsep ke peta pengetahuan." action={<div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="secondary" onClick={() => openInGraph(notes[0]?.title || 'Kurikulum Semester 1 (IF)')}><Network size={16} /> Buka Knowledge Graph</button><button className="primary" onClick={() => openAdd('note')}><Plus size={17} /> Catatan baru</button></div>} />
+                    <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginBottom: 14 }}>
+                        {noteCourses.map(c => (
+                            <button
+                                key={c}
+                                type="button"
+                                className={noteFilter === c ? 'primary' : 'secondary'}
+                                style={{ padding: '6px 12px', fontSize: 12 }}
+                                onClick={() => setNoteFilter(c)}
+                            >
+                                {c} ({c === 'Semua' ? notes.length : notes.filter(n => (n.course || 'Umum') === c).length})
+                            </button>
+                        ))}
+                    </div>
+                    <div className="notes-grid">
+                        {filteredNotes.map(n => {
+                            const links = n.links || [];
+                            const checklist = n.checklist || [];
+                            const candidates = Array.from(new Set([...notes.filter(x => x.id !== n.id).map(x => x.title), ...courseOptions, ...tasks.map(t => t.title)])).filter(Boolean);
+                            return (
+                                <article className="note-card" key={n.id}>
+                                    <div className="note-top" style={{ gap: 8, flexWrap: 'wrap' }}>
+                                        <select
+                                            className="soft-chip"
+                                            style={{ border: '1px solid #354766', cursor: 'pointer', padding: '4px 9px' }}
+                                            value={n.course || 'Umum'}
+                                            onChange={e => updateNote(n.id, { course: e.target.value })}
+                                        >
+                                            {Array.from(new Set(['Umum', n.course || 'Umum', ...courseOptions])).map(opt => (
+                                                <option key={opt} value={opt} style={{ background: '#121a29', color: '#e8efff' }}>{opt}</option>
+                                            ))}
+                                        </select>
+                                        <div style={{ display: 'flex', gap: 4 }}>
+                                            <button className="icon-btn" title="Lihat di Peta Konsep" onClick={() => openInGraph(n.title)}><Network size={15} /></button>
+                                            <button className="icon-btn" title="Hapus catatan" onClick={() => setNotes(v => v.filter(x => x.id !== n.id))}><Trash2 size={15} /></button>
+                                        </div>
+                                    </div>
+                                    <input className="note-title" value={n.title} onChange={e => updateNote(n.id, { title: e.target.value })} placeholder="Judul catatan..." />
+                                    <textarea value={n.content} placeholder="Mulai tulis catatanmu di sini..." onChange={e => updateNote(n.id, { content: e.target.value })} />
+                                    <div style={{ margin: '8px 0', padding: '8px 10px', borderRadius: 8, background: '#0c1428', border: '1px solid #283652' }}>
+                                        <small style={{ display: 'block', marginBottom: 6 }}>
+                                            Checklist ({checklist.filter(c => c.done).length}/{checklist.length})
+                                        </small>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                            {checklist.map(ch => (
+                                                <div key={ch.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, fontSize: 12 }}>
+                                                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', flex: 1, textDecoration: ch.done ? 'line-through' : 'none', opacity: ch.done ? 0.65 : 1 }}>
+                                                        <input type="checkbox" checked={ch.done} onChange={() => toggleChecklistInNote(n.id, ch.id)} />
+                                                        <span>{ch.text}</span>
+                                                    </label>
+                                                    <button type="button" onClick={() => deleteChecklistInNote(n.id, ch.id)} style={{ background: 'transparent', border: 0, color: '#e66c76', cursor: 'pointer', padding: 0 }}>×</button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div style={{ display: 'flex', gap: 6, marginTop: 7 }}>
+                                            <input
+                                                value={checklistDraft[n.id] || ''}
+                                                onChange={e => setChecklistDraft(p => ({ ...p, [n.id]: e.target.value }))}
+                                                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addChecklistToNote(n.id, checklistDraft[n.id] || ''); } }}
+                                                placeholder="Tambah checklist..."
+                                                style={{ flex: 1, minWidth: 0, background: '#111c36', border: '1px solid #2e3d59', borderRadius: 6, padding: '5px 8px', color: '#e8efff', fontSize: 11 }}
+                                            />
+                                            <button type="button" className="secondary" style={{ padding: '5px 8px', fontSize: 11 }} onClick={() => addChecklistToNote(n.id, checklistDraft[n.id] || '')}>+ Item</button>
+                                        </div>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', margin: '8px 0' }}>
+                                        {links.map(lk => (
+                                            <span key={lk} className="soft-chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10 }}>
+                                                <button type="button" onClick={() => openInGraph(lk)} style={{ background: 'transparent', border: 0, color: 'inherit', cursor: 'pointer', padding: 0 }}>🔗 {lk}</button>
+                                                <button type="button" onClick={() => removeNoteLink(n.id, lk)} style={{ background: 'transparent', border: 0, color: '#e66c76', cursor: 'pointer', padding: 0 }}>×</button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                                        <input
+                                            list={`rel-${n.id}`}
+                                            value={linkPick[n.id] || ''}
+                                            onChange={e => setLinkPick(p => ({ ...p, [n.id]: e.target.value }))}
+                                            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addNoteLink(n.id, linkPick[n.id] || ''); } }}
+                                            placeholder="Tautkan topik / catatan..."
+                                            style={{ flex: 1, minWidth: 0, background: '#0c1428', border: '1px solid #2e3d59', borderRadius: 7, padding: '5px 8px', color: '#e8efff', fontSize: 11 }}
+                                        />
+                                        <datalist id={`rel-${n.id}`}>
+                                            {candidates.map(c => <option key={c} value={c} />)}
+                                        </datalist>
+                                        <button type="button" className="secondary" style={{ padding: '5px 9px', fontSize: 11 }} onClick={() => addNoteLink(n.id, linkPick[n.id] || '')}>+ Relasi</button>
+                                    </div>
+                                    <small>{n.updated}</small>
+                                </article>
+                            );
+                        })}
+                        <button className="note-card new-note" onClick={() => openAdd('note')}><Plus size={24} /><b>Buat catatan baru</b><small>Tuangkan ide dan materi kuliahmu</small></button>
+                    </div>
+                </>}
+
                 {page === 'Dokumen' && <><ReferenceScreens page={page} onUpload={(cat?: string) => { upCat.current = cat || 'Dokumen Kuliah'; fileRef.current?.click(); }} docs={docs} onDownload={downloadDoc} onDelete={deleteDoc} onNotice={setNotice} busy={docBusy} /><input ref={fileRef} type="file" hidden multiple onChange={e => { uploadFiles(e.target.files, upCat.current); e.target.value = ''; }} /></>}
-                {['Skripsi & Tugas Akhir', 'Peta Konsep & Knowledge Graph'].includes(page) && <ReferenceScreens page={page} />}
+                {['Skripsi & Tugas Akhir', 'Peta Konsep & Knowledge Graph'].includes(page) && <ReferenceScreens page={page} notes={notes} tasks={tasks} schedules={schedules} initialSelected={focusGraphNode || undefined} onNavigatePage={setPage} onNotice={setNotice} initialGraphState={graphState} onSaveGraph={saveGraphToBlobs} onToggleNoteChecklist={toggleChecklistInNote} onAddNoteChecklist={addChecklistToNote} />}
                 {page === 'Keuangan' && <Finance notify={setNotice} cloud={cloud} cloudReady={cloudReady} initial={finData} onChange={d => { finRef.current = d; setFinTick(n => n + 1); }} />}
                 {page === 'Ujian' && <><PageTitle eyebrow="EXAM PREPARATION" title="Persiapan Ujian" desc="Rencanakan persiapan ujian dan pantau kesiapan setiap mata kuliah." action={<button className="primary" onClick={() => openAdd('task')}><Plus size={17} /> Tambah agenda</button>} /><div className="panel exam-empty"><div className="empty-icon"><GraduationCap size={28} /></div><h3>Persiapkan ujian dengan terencana</h3><p>Tambahkan agenda ujian sebagai event kalender atau tugas belajar, lalu buat rangkuman dan kuis latihan dengan AI Assistant.</p><button className="secondary" onClick={() => setPage('AI Assistant')}>Buka AI Assistant <Sparkles size={15} /></button></div></>}
                 {page === 'Focus Mode' && <><PageTitle eyebrow="DEEP WORK" title="Focus Mode" desc="Kurangi distraksi dan bangun sesi belajar yang konsisten." /><div className="focus-layout"><div className="panel focus-main"><div className="focus-tabs">{(['focus', 'short', 'long'] as const).map((m) => <button className={focusMode === m ? 'selected' : ''} key={m} onClick={() => { setFocusMode(m); setFocusRunning(false); setFocusSeconds(m === 'focus' ? 1500 : m === 'short' ? 300 : 900); }}>{m === 'focus' ? 'Fokus' : m === 'short' ? 'Istirahat pendek' : 'Istirahat panjang'}</button>)}</div><div className="timer-ring"><div><strong>{String(Math.floor(focusSeconds / 60)).padStart(2, '0')}:{String(focusSeconds % 60).padStart(2, '0')}</strong><small>{focusRunning ? 'SEDANG BERJALAN' : 'SIAP MEMULAI'}</small></div></div><input className="focus-label" value={focusLabel} onChange={e => setFocusLabel(e.target.value)} /><div className="timer-actions"><button className="primary" onClick={() => setFocusRunning(!focusRunning)}>{focusRunning ? 'Pause' : 'Mulai fokus'} <Timer size={16} /></button><button className="secondary" onClick={() => { setFocusRunning(false); setFocusSeconds(focusMode === 'focus' ? 1500 : focusMode === 'short' ? 300 : 900); }}>Reset</button></div><p className="muted-center">Tips: jauhkan ponsel, tutup tab yang tidak diperlukan, dan fokus pada satu tujuan.</p></div><div className="panel focus-side"><div className="focus-icon"><Target /></div><h3>Target sesi ini</h3><p>Selesaikan satu pekerjaan penting sebelum berpindah ke aktivitas lain.</p><div className="focus-tip"><b>Metode Pomodoro</b><span>25 menit fokus · 5 menit istirahat</span></div><div className="focus-tip"><b>Jaga konsistensi</b><span>Mulai dari sesi kecil dan tingkatkan bertahap.</span></div></div></div></>}
@@ -125,15 +317,36 @@ export default function Home() {
         {needPass && <div className="modal-backdrop"><div className="modal"><div className="modal-head"><div><span className="eyebrow">PRIVATE WORKSPACE</span><h2>Masukkan kode akses</h2></div></div><p className="settings-desc">Data tersimpan di cloud Netlify dan dilindungi kode akses (APP_PASSCODE).</p><label>Kode akses</label><input type="password" value={passInput} onChange={e => setPassInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { try { localStorage.setItem('sos_pass', passInput) } catch { } loadCloud(); } }} /><div className="modal-actions"><button className="primary" onClick={() => { try { localStorage.setItem('sos_pass', passInput) } catch { } loadCloud(); }}>Buka</button></div></div></div>}
         {cloud && <div className="sync-chip">{{ idle: '☁ Cloud aktif', saving: '☁ Menyimpan…', saved: '☁ Tersimpan', error: '⚠ Gagal menyimpan' }[syncState]}</div>}
         {notice && <div className="toast"><CheckCircle2 size={17} />{notice}<button onClick={() => setNotice('')}><X size={15} /></button></div>}
-    </div>
+    </div>;
 }
 function Stat({ icon, label, value, change, tone }: { icon: any; label: string; value: any; change?: string; tone: string }) { return <div className="stat-card"><div className={`stat-icon ${tone}`}>{icon}</div><div><span>{label}</span><strong>{value}</strong><small>{change || 'Data akademik'}</small></div></div> }
 function TaskRow({ task, onToggle, onDelete }: { task: Task; onToggle: (id: string) => void; onDelete: (id: string) => void }) { return <div className={`task-row ${task.status === 'done' ? 'is-done' : ''}`}><button className={`task-check ${task.status === 'done' ? 'checked' : ''}`} onClick={() => onToggle(task.id)}>{task.status === 'done' && <Check size={13} />}</button><div className="task-copy"><b>{task.title}</b><small>{task.course || 'Umum'} · {task.due ? new Date(task.due + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : 'Tanpa deadline'}</small></div><span className={`priority ${task.priority}`}>{task.priority === 'high' ? 'Tinggi' : task.priority === 'medium' ? 'Sedang' : 'Rendah'}</span><button className="icon-btn task-delete" onClick={() => onDelete(task.id)}><Trash2 size={15} /></button></div> }
 function PageTitle({ eyebrow, title, desc, action }: { eyebrow: string; title: string; desc: string; action?: any }) { return <div className="page-title"><div><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>{action}</div> }
 function Empty({ text }: { text: string }) { return <div className="empty-state"><CircleHelp size={20} />{text}</div> }
-function ClipboardIcon() { return <FileText /> } function ListIcon() { return <Archive /> }
+function ListIcon() { return <Archive /> }
 
-function Clock() { const [n, setN] = useState(new Date()); useEffect(() => { const i = setInterval(() => setN(new Date()), 1000); return () => clearInterval(i) }, []); return <div className="clock"><Clock3 size={26} /><div><b>{n.toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':')}</b><small>{n.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</small></div></div> }
+function Clock() {
+    const [mounted, setMounted] = useState(false);
+    const [n, setN] = useState(() => new Date());
+
+    useEffect(() => {
+        setMounted(true);
+        setN(new Date());
+        const i = setInterval(() => setN(new Date()), 1000);
+        return () => clearInterval(i);
+    }, []);
+
+    return (
+        <div className="clock">
+            <Clock3 size={26} />
+            <div>
+                <b>{mounted ? n.toLocaleTimeString('id-ID', { hour12: false }).replace(/\./g, ':') : '--:--:--'}</b>
+                <small>{mounted ? n.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : 'Memuat...'}</small>
+            </div>
+        </div>
+    );
+}
+
 const toMin = (s: string) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
 function Spark({ c }: { c: string }) { return <svg className="spark" viewBox="0 0 120 50" preserveAspectRatio="none"><defs><linearGradient id={'g' + c.slice(1)} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c} stopOpacity=".35" /><stop offset="1" stopColor={c} stopOpacity="0" /></linearGradient></defs><path d="M0 44 C25 42 40 46 60 36 S95 30 120 8 V50 H0Z" fill={'url(#g' + c.slice(1) + ')'} /><path d="M0 44 C25 42 40 46 60 36 S95 30 120 8" fill="none" stroke={c} strokeWidth="2" /></svg> }
 function Dash({ name, schedules, tasks, setPage, openAdd }: { name: string; schedules: Schedule[]; tasks: Task[]; setPage: (p: string) => void; openAdd: (t: 'task' | 'schedule' | 'note') => void }) {
@@ -163,5 +376,5 @@ function Dash({ name, schedules, tasks, setPage, openAdd }: { name: string; sche
             <section className="d-panel"><div className="d-head"><h3><TrendingUp size={20} /> Statistik Produktivitas</h3><span className="seg"><b>7D</b><i>30D</i><i>90D</i></span></div><svg viewBox="0 0 620 200" className="chart"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#4f7cff" stopOpacity=".5" /><stop offset="1" stopColor="#4f7cff" stopOpacity="0" /></linearGradient></defs>{[0, 25, 50, 75, 100].map(v => <g key={v}><line x1="30" x2="600" y1={150 - v * 1.3} y2={150 - v * 1.3} stroke="#26324d" strokeDasharray="3 4" /><text x="0" y={154 - v * 1.3} fill="#91a0b8" fontSize="11">{v}%</text></g>)}<path d={path + ` L${pts[6][0]} 150 L30 150Z`} fill="url(#cg)" /><path d={path} fill="none" stroke="#5b8cff" strokeWidth="2.5" />{pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="4" fill="#cfe0ff" stroke="#5b8cff" />)}<g><rect x={pts[6][0] - 24} y={pts[6][1] - 34} width="48" height="22" rx="8" fill="#1a2440" stroke="#3b4f86" /><text x={pts[6][0]} y={pts[6][1] - 19} textAnchor="middle" fill="#fff" fontSize="12" fontWeight="700">{vals[6]}%</text></g>{['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d, i) => <text key={d} x={pts[i][0]} y="178" textAnchor="middle" fill="#91a0b8" fontSize="11">{d}</text>)}</svg></section>
             <section className="d-panel"><div className="d-head"><h3>⚡ Tools Cepat</h3></div><div className="tools">{tools.map(([I, l, f]) => <button key={l} onClick={f}><I size={22} />{l}</button>)}</div></section>
             <section className="d-panel ai"><div className="bubble">Ada yang bisa saya bantu?</div><svg viewBox="0 0 120 130" className="robot"><line x1="60" y1="8" x2="60" y2="22" stroke="#9db4ff" strokeWidth="3" /><circle cx="60" cy="7" r="5" fill="#5b8cff" /><rect x="26" y="22" width="68" height="52" rx="22" fill="#e8eeff" /><rect x="34" y="31" width="52" height="34" rx="14" fill="#10173a" /><circle cx="48" cy="48" r="6" fill="#3fd0ff" /><circle cx="72" cy="48" r="6" fill="#3fd0ff" /><rect x="38" y="78" width="44" height="40" rx="18" fill="#dbe4ff" /><circle cx="60" cy="98" r="7" fill="#5b8cff" /><circle cx="22" cy="48" r="7" fill="#7b61ff" /><circle cx="98" cy="48" r="7" fill="#7b61ff" /></svg><button className="chat-btn" onClick={() => setPage('AI Assistant')}>Chat dengan AI →</button></section>
-        </div></div>
+        </div></div>;
 }
