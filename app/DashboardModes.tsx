@@ -199,300 +199,300 @@ export default function DashboardModes({
       )}
 
       <div className="mode-panel" key={mode}>
-      {/* 1. Ringkasan Harian (Tampilan Asli Dashboard) */}
-      {mode === 'ringkasan' && defaultOverview}
+        {/* 1. Ringkasan Harian (Tampilan Asli Dashboard) */}
+        {mode === 'ringkasan' && defaultOverview}
 
-      {/* 2. Focus & AI Assistant */}
-      {mode === 'focus' && (
-        <div className="mode-grid-2">
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>
-                <Timer size={20} /> Focus Mode Pomodoro
-              </h3>
-              <button type="button" onClick={() => onNavigatePage('Focus Mode')}>
-                Buka Penuh →
-              </button>
-            </div>
-            <div className="mode-timer-box">
-              <div className="mode-timer-digits">
-                {mm}:{ss}
-              </div>
-              <div className="mode-timer-btns">
-                <button type="button" className="primary small" onClick={() => setRunning((r) => !r)}>
-                  {running ? <Pause size={14} /> : <Play size={14} />}
-                  {running ? 'Pause' : 'Mulai Fokus'}
-                </button>
-                <button
-                  type="button"
-                  className="secondary small"
-                  onClick={() => {
-                    setRunning(false);
-                    setSecs(25 * 60);
-                  }}
-                >
-                  <RotateCcw size={14} /> Reset
+        {/* 2. Focus & AI Assistant */}
+        {mode === 'focus' && (
+          <div className="mode-grid-2">
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>
+                  <Timer size={20} /> Focus Mode Pomodoro
+                </h3>
+                <button type="button" onClick={() => onNavigatePage('Focus Mode')}>
+                  Buka Penuh →
                 </button>
               </div>
-            </div>
+              <div className="mode-timer-box">
+                <div className="mode-timer-digits">
+                  {mm}:{ss}
+                </div>
+                <div className="mode-timer-btns">
+                  <button type="button" className="primary small" onClick={() => setRunning((r) => !r)}>
+                    {running ? <Pause size={14} /> : <Play size={14} />}
+                    {running ? 'Pause' : 'Mulai Fokus'}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary small"
+                    onClick={() => {
+                      setRunning(false);
+                      setSecs(25 * 60);
+                    }}
+                  >
+                    <RotateCcw size={14} /> Reset
+                  </button>
+                </div>
+              </div>
 
-            <div className="mode-ambient-row">
-              <span>
-                <CloudRain size={15} /> Suara Latar Hujan
-              </span>
-              <button type="button" className="soft-chip" onClick={() => setRain((v) => !v)}>
-                {rain ? 'Aktif' : 'Mati'}
-              </button>
-            </div>
-
-            <div className="mode-checklist">
-              {subtasks.map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  className="mode-check-item"
-                  onClick={() =>
-                    setSubtasks((prev) =>
-                      prev.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x))
-                    )
-                  }
-                >
-                  {st.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                  <span className={st.done ? 'done-text' : ''}>{st.label}</span>
+              <div className="mode-ambient-row">
+                <span>
+                  <CloudRain size={15} /> Suara Latar Hujan
+                </span>
+                <button type="button" className="soft-chip" onClick={() => setRain((v) => !v)}>
+                  {rain ? 'Aktif' : 'Mati'}
                 </button>
-              ))}
-            </div>
-          </section>
+              </div>
 
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>
-                <Sparkles size={20} /> AI Assistant • Prioritas & Ekstraksi
-              </h3>
-              <button type="button" onClick={() => onNavigatePage('AI Assistant')}>
-                Chat Penuh →
+              <div className="mode-checklist">
+                {subtasks.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className="mode-check-item"
+                    onClick={() =>
+                      setSubtasks((prev) =>
+                        prev.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x))
+                      )
+                    }
+                  >
+                    {st.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                    <span className={st.done ? 'done-text' : ''}>{st.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>
+                  <Sparkles size={20} /> AI Assistant • Prioritas & Ekstraksi
+                </h3>
+                <button type="button" onClick={() => onNavigatePage('AI Assistant')}>
+                  Chat Penuh →
+                </button>
+              </div>
+
+              <div className="mode-callout">
+                <small>Rekomendasi Tugas Terdekat ({activeTasks.length} aktif)</small>
+                <strong>
+                  {activeTasks[0]?.title || 'Laporan Praktikum Basis Data'}
+                </strong>
+                <p>
+                  Mata kuliah: {activeTasks[0]?.course || 'Basis Data'} • Tenggat:{' '}
+                  {activeTasks[0]?.due || 'Hari ini'}
+                </p>
+              </div>
+
+              <label className="mode-label">Tempel Pengumuman Dosen / Chat Kelas:</label>
+              <textarea
+                className="mode-textarea"
+                rows={3}
+                value={announcement}
+                onChange={(e) => setAnnouncement(e.target.value)}
+              />
+              <button
+                type="button"
+                className="primary small"
+                style={{ marginTop: 10, width: '100%' }}
+                onClick={() => onNavigatePage('Tugas & Deadline')}
+              >
+                Ekstrak & Kelola di Tugas & Deadline →
               </button>
-            </div>
+            </section>
+          </div>
+        )}
 
-            <div className="mode-callout">
-              <small>Rekomendasi Tugas Terdekat ({activeTasks.length} aktif)</small>
-              <strong>
-                {activeTasks[0]?.title || 'Laporan Praktikum Basis Data'}
-              </strong>
-              <p>
-                Mata kuliah: {activeTasks[0]?.course || 'Basis Data'} • Tenggat:{' '}
-                {activeTasks[0]?.due || 'Hari ini'}
-              </p>
-            </div>
+        {/* 3. Akademik & IPK */}
+        {mode === 'akademik' && (
+          <div className="mode-grid-2">
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>
+                  <GraduationCap size={20} /> Kehadiran & Batas Aman
+                </h3>
+                <button type="button" onClick={() => onNavigatePage('Jadwal Kuliah')}>
+                  {schedules.length} Jadwal →
+                </button>
+              </div>
+              <div className="mode-list-stack">
+                {courseGrades.map((c, idx) => {
+                  const pct = Math.round((c.hadir / c.total) * 100);
+                  const low = pct <= 84;
+                  return (
+                    <div key={idx} className="mode-metric-row">
+                      <div className="mode-metric-top">
+                        <b>{c.name}</b>
+                        <span className={low ? 'warn-text' : 'ok-text'}>
+                          {low && <AlertTriangle size={13} />} {pct}% ({c.hadir}/{c.total})
+                        </span>
+                      </div>
+                      <div className="mode-bar-track">
+                        <div
+                          className="mode-bar-fill"
+                          style={{
+                            width: `${pct}%`,
+                            background: low
+                              ? 'linear-gradient(90deg,#f59e0b,#ef4444)'
+                              : 'linear-gradient(90deg,#5b8cff,#a078ff)',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
 
-            <label className="mode-label">Tempel Pengumuman Dosen / Chat Kelas:</label>
-            <textarea
-              className="mode-textarea"
-              rows={3}
-              value={announcement}
-              onChange={(e) => setAnnouncement(e.target.value)}
-            />
-            <button
-              type="button"
-              className="primary small"
-              style={{ marginTop: 10, width: '100%' }}
-              onClick={() => onNavigatePage('Tugas & Deadline')}
-            >
-              Ekstrak & Kelola di Tugas & Deadline →
-            </button>
-          </section>
-        </div>
-      )}
-
-      {/* 3. Akademik & IPK */}
-      {mode === 'akademik' && (
-        <div className="mode-grid-2">
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>
-                <GraduationCap size={20} /> Kehadiran & Batas Aman
-              </h3>
-              <button type="button" onClick={() => onNavigatePage('Jadwal Kuliah')}>
-                {schedules.length} Jadwal →
-              </button>
-            </div>
-            <div className="mode-list-stack">
-              {courseGrades.map((c, idx) => {
-                const pct = Math.round((c.hadir / c.total) * 100);
-                const low = pct <= 84;
-                return (
-                  <div key={idx} className="mode-metric-row">
-                    <div className="mode-metric-top">
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>Simulator IPK Semester</h3>
+                <span className="pill p1">Estimasi IPK: {ipk}</span>
+              </div>
+              <div className="mode-list-stack">
+                {courseGrades.map((c, idx) => (
+                  <div key={idx} className="mode-grade-row">
+                    <div>
                       <b>{c.name}</b>
-                      <span className={low ? 'warn-text' : 'ok-text'}>
-                        {low && <AlertTriangle size={13} />} {pct}% ({c.hadir}/{c.total})
-                      </span>
+                      <small>{c.sks} SKS</small>
+                    </div>
+                    <select
+                      value={c.grade}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setCourseGrades((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, grade: val } : item))
+                        );
+                      }}
+                      className="mode-select"
+                    >
+                      <option value={4.0}>A (4.0)</option>
+                      <option value={3.7}>A- (3.7)</option>
+                      <option value={3.3}>B+ (3.3)</option>
+                      <option value={3.0}>B (3.0)</option>
+                      <option value={2.7}>B- (2.7)</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 4. Keuangan & Statistik */}
+        {mode === 'keuangan' && (
+          <div className="mode-grid-2">
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>
+                  <Wallet size={20} /> Anggaran & Split Bill
+                </h3>
+                <button type="button" onClick={() => onNavigatePage('Keuangan')}>
+                  Detail Keuangan →
+                </button>
+              </div>
+              <div className="mode-list-stack">
+                {[
+                  { label: 'Kos & Makan', used: 69, info: 'Rp1.250.000 / Rp1.800.000' },
+                  { label: 'Keperluan Kuliah', used: 58, info: 'Rp350.000 / Rp600.000' },
+                  { label: 'Tabungan', used: 67, info: 'Rp500.000 / Rp750.000' },
+                ].map((b) => (
+                  <div key={b.label} className="mode-metric-row">
+                    <div className="mode-metric-top">
+                      <b>{b.label}</b>
+                      <span>{b.info}</span>
                     </div>
                     <div className="mode-bar-track">
-                      <div
-                        className="mode-bar-fill"
-                        style={{
-                          width: `${pct}%`,
-                          background: low
-                            ? 'linear-gradient(90deg,#f59e0b,#ef4444)'
-                            : 'linear-gradient(90deg,#5b8cff,#a078ff)',
-                        }}
-                      />
+                      <div className="mode-bar-fill" style={{ width: `${b.used}%` }} />
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </section>
+                ))}
+              </div>
+              <div className="mode-callout" style={{ marginTop: 14 }}>
+                <small>Split Bill Tugas Kelompok</small>
+                <strong>Patungan Print & Jilid Basis Data — Lunas</strong>
+              </div>
+            </section>
 
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>Simulator IPK Semester</h3>
-              <span className="pill p1">Estimasi IPK: {ipk}</span>
-            </div>
-            <div className="mode-list-stack">
-              {courseGrades.map((c, idx) => (
-                <div key={idx} className="mode-grade-row">
-                  <div>
-                    <b>{c.name}</b>
-                    <small>{c.sks} SKS</small>
-                  </div>
-                  <select
-                    value={c.grade}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setCourseGrades((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, grade: val } : item))
-                      );
-                    }}
-                    className="mode-select"
-                  >
-                    <option value={4.0}>A (4.0)</option>
-                    <option value={3.7}>A- (3.7)</option>
-                    <option value={3.3}>B+ (3.3)</option>
-                    <option value={3.0}>B (3.0)</option>
-                    <option value={2.7}>B- (2.7)</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* 4. Keuangan & Statistik */}
-      {mode === 'keuangan' && (
-        <div className="mode-grid-2">
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>
-                <Wallet size={20} /> Anggaran & Split Bill
-              </h3>
-              <button type="button" onClick={() => onNavigatePage('Keuangan')}>
-                Detail Keuangan →
-              </button>
-            </div>
-            <div className="mode-list-stack">
-              {[
-                { label: 'Kos & Makan', used: 69, info: 'Rp1.250.000 / Rp1.800.000' },
-                { label: 'Keperluan Kuliah', used: 58, info: 'Rp350.000 / Rp600.000' },
-                { label: 'Tabungan', used: 67, info: 'Rp500.000 / Rp750.000' },
-              ].map((b) => (
-                <div key={b.label} className="mode-metric-row">
-                  <div className="mode-metric-top">
-                    <b>{b.label}</b>
-                    <span>{b.info}</span>
-                  </div>
-                  <div className="mode-bar-track">
-                    <div className="mode-bar-fill" style={{ width: `${b.used}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="mode-callout" style={{ marginTop: 14 }}>
-              <small>Split Bill Tugas Kelompok</small>
-              <strong>Patungan Print & Jilid Basis Data — Lunas</strong>
-            </div>
-          </section>
-
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>
-                <TrendingUp size={20} /> Statistik Jam Belajar Mingguan
-              </h3>
-              <button type="button" onClick={() => onNavigatePage('Statistik')}>
-                Lihat Statistik →
-              </button>
-            </div>
-            <div className="mini-chart tall">
-              {[
-                ['Sen', 4.5],
-                ['Sel', 5.2],
-                ['Rab', 6.2],
-                ['Kam', 5.8],
-                ['Jum', 4.1],
-                ['Sab', 3.5],
-                ['Min', 3.2],
-              ].map(([day, hrs]) => (
-                <div className="bar-col" key={String(day)}>
-                  <b>{hrs}j</b>
-                  <div className="bar-track">
-                    <div
-                      className="bar-fill"
-                      style={{ height: `${Math.min(100, (Number(hrs) / 7) * 100)}%` }}
-                    />
-                  </div>
-                  <small>{day}</small>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* 5. Catatan & Refleksi */}
-      {mode === 'catatan' && (
-        <div className="mode-grid-2">
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>
-                <NotebookPen size={20} /> Catatan Terakhir ({notes.length})
-              </h3>
-              <button type="button" onClick={() => onNavigatePage('Catatan Digital')}>
-                Buka Catatan →
-              </button>
-            </div>
-            <div className="mode-callout">
-              <small>{notes[0]?.course || 'Umum'} • {notes[0]?.updated || 'Baru saja'}</small>
-              <strong>{notes[0]?.title || 'Ide project semester'}</strong>
-              <p>{notes[0]?.content || 'Catatan penting untuk perkuliahan dan proyek semester ini.'}</p>
-            </div>
-          </section>
-
-          <section className="d-panel">
-            <div className="d-head">
-              <h3>Nightly Check-in • Prioritas Besok</h3>
-            </div>
-            <div className="mode-checklist">
-              {tomorrowGoals.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  className="mode-check-item"
-                  onClick={() =>
-                    setTomorrowGoals((prev) =>
-                      prev.map((x) => (x.id === g.id ? { ...x, done: !x.done } : x))
-                    )
-                  }
-                >
-                  {g.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
-                  <span className={g.done ? 'done-text' : ''}>{g.text}</span>
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>
+                  <TrendingUp size={20} /> Statistik Jam Belajar Mingguan
+                </h3>
+                <button type="button" onClick={() => onNavigatePage('Statistik')}>
+                  Lihat Statistik →
                 </button>
-              ))}
-            </div>
-          </section>
-        </div>
-      )}
+              </div>
+              <div className="mini-chart tall">
+                {[
+                  ['Sen', 4.5],
+                  ['Sel', 5.2],
+                  ['Rab', 6.2],
+                  ['Kam', 5.8],
+                  ['Jum', 4.1],
+                  ['Sab', 3.5],
+                  ['Min', 3.2],
+                ].map(([day, hrs]) => (
+                  <div className="bar-col" key={String(day)}>
+                    <b>{hrs}j</b>
+                    <div className="bar-track">
+                      <div
+                        className="bar-fill"
+                        style={{ height: `${Math.min(100, (Number(hrs) / 7) * 100)}%` }}
+                      />
+                    </div>
+                    <small>{day}</small>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 5. Catatan & Refleksi */}
+        {mode === 'catatan' && (
+          <div className="mode-grid-2">
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>
+                  <NotebookPen size={20} /> Catatan Terakhir ({notes.length})
+                </h3>
+                <button type="button" onClick={() => onNavigatePage('Catatan Digital')}>
+                  Buka Catatan →
+                </button>
+              </div>
+              <div className="mode-callout">
+                <small>{notes[0]?.course || 'Umum'} • {notes[0]?.updated || 'Baru saja'}</small>
+                <strong>{notes[0]?.title || 'Ide project semester'}</strong>
+                <p>{notes[0]?.content || 'Catatan penting untuk perkuliahan dan proyek semester ini.'}</p>
+              </div>
+            </section>
+
+            <section className="d-panel">
+              <div className="d-head">
+                <h3>Nightly Check-in • Prioritas Besok</h3>
+              </div>
+              <div className="mode-checklist">
+                {tomorrowGoals.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className="mode-check-item"
+                    onClick={() =>
+                      setTomorrowGoals((prev) =>
+                        prev.map((x) => (x.id === g.id ? { ...x, done: !x.done } : x))
+                      )
+                    }
+                  >
+                    {g.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                    <span className={g.done ? 'done-text' : ''}>{g.text}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
       </div>
     </div>
   );
