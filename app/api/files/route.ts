@@ -34,7 +34,7 @@ export async function GET(req: Request) {
       await Promise.all(
         blobs.map(async b => {
           const meta: any = (await s.getMetadata(b.key))?.metadata || {};
-          return { key: b.key, name: meta.name || b.key, size: Number(meta.size) || 0, type: meta.type || '', at: meta.at || '' };
+          return { key: b.key, name: meta.name || b.key, size: Number(meta.size) || 0, type: meta.type || '', at: meta.at || '', cat: meta.cat || '' };
         })
       )
     ).sort((a, b) => String(b.at).localeCompare(String(a.at)));
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     const name = decodeURIComponent(req.headers.get('x-filename') || 'file');
     const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await store().set(key, buf, {
-      metadata: { name, size: buf.byteLength, type: req.headers.get('content-type') || 'application/octet-stream', at: new Date().toISOString() },
+      metadata: { name, size: buf.byteLength, type: req.headers.get('content-type') || 'application/octet-stream', at: new Date().toISOString(), cat: decodeURIComponent(req.headers.get('x-category') || '') },
     });
     return Response.json({ ok: true, key });
   } catch {

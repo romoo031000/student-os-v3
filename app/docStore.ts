@@ -1,5 +1,5 @@
 // Penyimpanan dokumen lokal (IndexedDB) — dipakai otomatis saat Netlify Blobs tidak tersedia (mis. localhost).
-export type DocMeta = { key: string; name: string; size: number; type?: string; at: string; local?: boolean };
+export type DocMeta = { key: string; name: string; size: number; type?: string; at: string; cat?: string; local?: boolean };
 
 const DB = 'student-os-docs', STORE = 'files';
 const open = () => new Promise<IDBDatabase>((res, rej) => {
@@ -21,9 +21,9 @@ export const localList = async (): Promise<DocMeta[]> => {
   const all = await run<any[]>('readonly', s => s.getAll());
   return all.map(({ blob, ...m }) => ({ ...m, local: true })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 };
-export const localPut = async (f: File) => {
+export const localPut = async (f: File, cat?: string) => {
   const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  await run('readwrite', s => s.put({ key, name: f.name, size: f.size, type: f.type, at: new Date().toISOString(), blob: f }));
+  await run('readwrite', s => s.put({ key, name: f.name, size: f.size, type: f.type, at: new Date().toISOString(), cat, blob: f }));
   return key;
 };
 export const localGet = async (key: string): Promise<Blob | null> => (await run<any>('readonly', s => s.get(key)))?.blob ?? null;
