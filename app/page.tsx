@@ -219,79 +219,72 @@ export default function Home() {
 
     const loadCloud = async () => { try { const r = await fetch('/api/data', { headers: { 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) return; const j = await r.json(); if (!j.enabled) return; setNeedPass(false); setCloud(true); if (j.data) { if (j.data.tasks) setTasks(j.data.tasks); if (j.data.schedules) setSchedules(j.data.schedules); if (j.data.notes) setNotes(j.data.notes); if (j.data.activities) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloudReady(true); await loadGraphFromBlobs(); } catch { } };
     const [authUser, setAuthUser] = useState<AuthUser | null>(null), [authReady, setAuthReady] = useState(false);
-    const [localStateReady, setLocalStateReady] = useState(false);
-    const LOCAL_STATE_KEY = 'student-os-app-state-v1';
-
-    // Restore local-mode data before enabling autosave. Previously, local mode kept
-    // schedules/tasks only in React state, so a refresh restored the demo defaults.
-    useEffect(() => {
+    const [localDataReady, setLocalDataReady] = useState(false);
+    const LOCAL_DATA_KEY = 'student_os_app_state_v1';
+    const changeStorageMode = (mode: 'cloud' | 'local') => {
+        if (!authUser || authUser.storageMode === mode) return;
+        // Simpan snapshot sebelum berpindah mode agar data saat ini tidak hilang.
         try {
-            const rawSession = localStorage.getItem('sos_session');
-            if (rawSession) {
-                const user = JSON.parse(rawSession) as AuthUser;
-                setAuthUser(user);
-                if (user.storageMode === 'local') {
-                    const rawState = localStorage.getItem(LOCAL_STATE_KEY);
-                    if (rawState) {
-                        const saved = JSON.parse(rawState);
-                        if (Array.isArray(saved.schedules)) setSchedules(saved.schedules);
-                        if (Array.isArray(saved.tasks)) setTasks(saved.tasks);
-                        if (Array.isArray(saved.notes)) setNotes(saved.notes);
-                        if (Array.isArray(saved.activities)) setActivities(saved.activities);
-                        if (saved.fin !== undefined) { finRef.current = saved.fin; setFinData(saved.fin); }
-                    }
-                }
+            localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify({
+                version: 1, updatedAt: new Date().toISOString(),
+                schedules, tasks, notes, activities, graph: graphState,
+            }));
+            const nextUser: AuthUser = { ...authUser, storageMode: mode };
+            localStorage.setItem('sos_session', JSON.stringify(nextUser));
+            setAuthUser(nextUser);
+            if (mode === 'local') {
+                setCloud(false); setCloudReady(false); setNeedPass(false);
+                setLocalDataReady(true);
+                setNotice('Mode Lokal aktif. Data aplikasi disimpan di browser perangkat ini.');
+            } else {
+                setLocalDataReady(false); setCloud(false); setCloudReady(false);
+                setNotice('Mode Netlify Cloud dipilih. Data cloud akan dimuat dari Netlify Blobs.');
             }
         } catch (error) {
-            console.error('Gagal memulihkan data lokal Student OS:', error);
-        } finally {
-            setLocalStateReady(true);
-            setAuthReady(true);
+            console.error('Gagal mengganti mode penyimpanan:', error);
+            setNotice('Mode penyimpanan gagal diubah. Pastikan browser mengizinkan penyimpanan data.');
         }
-    }, []);
+    };
+    useEffect(() => { try { const raw = localStorage.getItem('sos_session'); if (raw) setAuthUser(JSON.parse(raw)); } catch { } setAuthReady(true); }, []);
 
+    // Mode Lokal harus memuat dan menyimpan data aplikasi, bukan hanya menyimpan sesi login.
+    // Penanda localDataReady mencegah state awal menimpa data tersimpan sebelum proses baca selesai.
     useEffect(() => {
-        if (!authUser || authUser.storageMode === 'local') return;
-        loadCloud();
-        loadGraphFromBlobs();
-    }, [authUser, loadGraphFromBlobs]);
-
-    // Local mode persists on this browser/device. Cloud mode continues to use Netlify Blobs.
-    useEffect(() => {
-        if (!authUser || authUser.storageMode !== 'local' || !localStateReady) return;
+        if (!authUser || authUser.storageMode !== 'local') { setLocalDataReady(false); return; }
         try {
-            localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({ schedules, tasks, notes, activities, fin: finRef.current }));
+            const raw = localStorage.getItem(LOCAL_DATA_KEY);
+            if (raw) {
+                const saved = JSON.parse(raw);
+                if (Array.isArray(saved.schedules)) setSchedules(saved.schedules);
+                if (Array.isArray(saved.tasks)) setTasks(saved.tasks);
+                if (Array.isArray(saved.notes)) setNotes(saved.notes);
+                if (Array.isArray(saved.activities)) setActivities(saved.activities);
+                if (saved.graph) setGraphState(saved.graph);
+            }
+        } catch (error) {
+            console.error('Gagal memuat data lokal Student OS:', error);
+            setNotice('Data lokal tidak dapat dibaca. Periksa penyimpanan browser.');
+        } finally {
+            setLocalDataReady(true);
+        }
+    }, [authUser]);
+
+    useEffect(() => {
+        if (!authUser || authUser.storageMode !== 'local' || !localDataReady) return;
+        try {
+            localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify({
+                version: 1,
+                updatedAt: new Date().toISOString(),
+                schedules, tasks, notes, activities, graph: graphState,
+            }));
         } catch (error) {
             console.error('Gagal menyimpan data lokal Student OS:', error);
-            setNotice('Penyimpanan browser penuh atau tidak tersedia. Ekspor backup untuk mengamankan data.');
+            setNotice('Penyimpanan browser penuh atau tidak tersedia. Ekspor Backup data untuk mengamankan perubahan.');
         }
-    }, [authUser, localStateReady, schedules, tasks, notes, activities, finTick]);
+    }, [authUser, localDataReady, schedules, tasks, notes, activities, graphState]);
 
-    useEffect(() => {
-        if (!cloud || !cloudReady) return;
-        setSyncState('saving');
-        const id = setTimeout(async () => {
-            try {
-                const r = await fetch('/api/data', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', 'x-passcode': pc() },
-                    body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }),
-                });
-                if (!r.ok) {
-                    const detail = await r.json().catch(() => ({}));
-                    setSyncState('error');
-                    setNotice(detail.error || 'Gagal menyimpan data ke Netlify Blobs. Periksa konfigurasi cloud.');
-                    return;
-                }
-                setSyncState('saved');
-            } catch (error) {
-                console.error('Gagal menyimpan data Student OS:', error);
-                setSyncState('error');
-                setNotice('Tidak dapat menghubungi penyimpanan cloud. Periksa koneksi internet.');
-            }
-        }, 900);
-        return () => clearTimeout(id);
-    }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
+    useEffect(() => { if (!authUser || authUser.storageMode === 'local') return; loadCloud(); loadGraphFromBlobs(); }, [authUser, loadGraphFromBlobs]);
+    useEffect(() => { if (!cloud || !cloudReady) return; setSyncState('saving'); const id = setTimeout(async () => { try { const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-passcode': pc() }, body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }) }); setSyncState(r.ok ? 'saved' : 'error'); } catch { setSyncState('error'); } }, 900); return () => clearTimeout(id); }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
 
     if (!authReady) return null;
     const logout = () => { try { localStorage.removeItem('sos_session'); localStorage.removeItem('sos_pass'); } catch { } setMobileNav(false); setAuthUser(null); window.location.reload(); };
@@ -483,7 +476,7 @@ export default function Home() {
                 {page === 'AI Assistant' && <><PageTitle eyebrow="YOUR STUDY COMPANION" title="AI Assistant" desc="Teman belajar untuk memahami materi dan menyusun strategi akademik." /><div className="chat-panel panel"><div className="chat-head"><div className="ai-avatar"><Sparkles /></div><div><b>Student OS AI</b><small><span /> Asisten akademik siap membantu</small></div><span className="soft-chip">AI POWERED</span></div><div className="chat-messages">{chat.map((m, i) => <div className={`chat-message ${m.role}`} key={i}><div className="chat-bubble">{m.content}</div></div>)}{chatLoading && <div className="chat-message assistant"><div className="chat-bubble">Sedang berpikir…</div></div>}</div><div className="prompt-chips">{['Rangkum materi ini', 'Buatkan 5 soal latihan', 'Susun jadwal belajar', 'Jelaskan konsep sulit'].map(x => <button key={x} onClick={() => setChatInput(x)}>{x}</button>)}</div><div className="chat-compose"><input value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && sendChat()} placeholder="Tanyakan sesuatu tentang materi kuliah..." /><button className="primary send-btn" onClick={sendChat} disabled={chatLoading}><Send size={17} /></button></div><p className="ai-disclaimer">Periksa kembali informasi penting dan gunakan AI sebagai pendamping belajar.</p></div></>}
                 {page === 'Statistik' && <><PageTitle eyebrow="YOUR PROGRESS" title="Statistik Produktivitas" desc="Kenali pola belajarmu dan evaluasi perkembangan akademik." /><div className="stat-grid"><Stat icon={<CheckCircle2 />} label="Tugas selesai" value={completed} tone="green" /><Stat icon={<Clock3 />} label="Tugas aktif" value={pending} tone="orange" /><Stat icon={<TrendingUp />} label="Penyelesaian" value={`${tasks.length ? Math.round(completed / tasks.length * 100) : 0}%`} tone="blue" /><Stat icon={<Zap />} label="Konsistensi" value="—" change="Data sesi fokus akan tampil di sini" tone="violet" /></div><div className="panel analytics-panel"><div className="panel-head"><div><h3>Aktivitas belajar</h3><p>Visualisasi contoh aktivitas mingguan</p></div><span className="soft-chip">Minggu ini</span></div><div className="mini-chart tall">{['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((d, i) => <div className="bar-col" key={d}><b>{[2, 4, 3, 5, 3, 2, 1][i]}j</b><div className="bar-track"><div className="bar-fill" style={{ height: `${[40, 75, 55, 95, 60, 35, 20][i]}%` }} /></div><small>{d}</small></div>)}</div><p className="chart-note">Grafik ilustrasi. Statistik waktu belajar aktual akan dihitung dari sesi Focus Mode yang tersimpan.</p></div></>}
                 {page === 'Notifikasi' && <><PageTitle eyebrow="STAY ON TRACK" title="Notifikasi" desc="Pengingat kuliah, kegiatan, dan deadline yang akan datang." action={notifPerm === 'default' ? <button className="primary" onClick={enableNotif}><Bell size={16} /> Aktifkan notifikasi browser</button> : <span className="soft-chip">{notifPerm === 'granted' ? 'Notifikasi browser aktif' : notifPerm === 'denied' ? 'Notifikasi diblokir browser' : 'Tidak didukung'}</span>} /><div className="panel notification-list">{notifs.length ? notifs.map(n => <div className="notification-item" key={n.id}><div className={`notification-icon ${n.kind === 'task' ? 'orange' : n.kind === 'act' ? 'blue' : 'violet'}`}>{n.kind === 'task' ? <AlarmClock /> : n.kind === 'act' ? <CalendarDays /> : <BookOpen />}</div><div><b>{n.title}</b><p>{n.desc}</p><small>{n.kind === 'task' ? 'Tugas' : n.kind === 'act' ? 'Kegiatan' : 'Kuliah'}</small></div></div>) : <div className="empty-state">Tidak ada pengingat saat ini. Semua aman ✨</div>}</div><p className="settings-desc" style={{ marginTop: 12 }}>Pengingat muncul selama aplikasi terbuka di browser (kegiatan sesuai pengaturan pengingatnya, kuliah 15 menit sebelum mulai).</p></>}
-                {page === 'Pengaturan' && <><PageTitle eyebrow="PREFERENCES" title="Pengaturan" desc="Kelola akun, data, dan preferensi Student OS." /><div className="settings-grid"><section className="panel settings-section"><h3>Penyimpanan</h3><div className="setting-row"><div><b>Netlify Blobs</b><p>{cloud ? 'Aktif: jadwal, tugas, catatan, keuangan, dan dokumen tersimpan di Netlify.' : 'Belum aktif. Penyimpanan cloud menyala otomatis setelah aplikasi berjalan di Netlify.'}</p></div><span className="soft-chip">{cloud ? 'Cloud' : 'Lokal'}</span></div></section><section className="panel settings-section"><h3>Backup & Restore</h3><p className="settings-desc">Ekspor data jadwal, tugas, dan catatan ke file JSON. Simpan backup di tempat aman.</p><div className="button-row"><button className="primary" onClick={exportBackup}><ArrowDownToLine size={16} /> Backup data</button><button className="secondary" onClick={() => document.getElementById('backup-file')?.click()}><ArrowUpFromLine size={16} /> Restore</button><input id="backup-file" type="file" accept="application/json" hidden onChange={e => importBackup(e.target.files?.[0])} /></div></section><section className="panel settings-section"><h3>Tampilan</h3><div className="setting-row"><div><b>Dark Premium</b><p>Tema gelap aktif dengan aksen biru dan ungu.</p></div><span className="soft-chip">Aktif</span></div></section><section className="panel settings-section"><h3>Integrasi</h3><div className="setting-row"><div><b>Netlify Blobs</b><p>Penyimpanan data dan file.</p></div><span className={`status-dot ${cloud ? 'online' : ''}`} /></div><div className="setting-row"><div><b>OpenAI API</b><p>Asisten AI membutuhkan API key di server.</p></div><span className="soft-chip">Server-side</span></div></section></div></>}
+                {page === 'Pengaturan' && <><PageTitle eyebrow="PREFERENCES" title="Pengaturan" desc="Kelola akun, data, dan preferensi Student OS." /><div className="settings-grid"><section className="panel settings-section"><h3>Penyimpanan</h3><div className="setting-row"><div><b>Mode penyimpanan aktif</b><p>{authUser.storageMode === 'local' ? 'Mode Lokal: data jadwal, tugas, catatan, dan kegiatan disimpan di browser perangkat ini.' : cloud ? 'Mode Netlify Cloud aktif. Data disimpan melalui Netlify Blobs.' : 'Mode Netlify Cloud dipilih; menunggu koneksi penyimpanan cloud.'}</p></div><span className="soft-chip">{authUser.storageMode === 'local' ? 'Lokal' : cloud ? 'Cloud aktif' : 'Cloud'}</span></div><div className="button-row" style={{ marginTop: 12 }}><button className={authUser.storageMode === 'local' ? 'primary' : 'secondary'} onClick={() => changeStorageMode('local')} disabled={authUser.storageMode === 'local'}> <Laptop size={16} /> Gunakan Lokal</button><button className={authUser.storageMode === 'cloud' ? 'primary' : 'secondary'} onClick={() => changeStorageMode('cloud')} disabled={authUser.storageMode === 'cloud'}><Sparkles size={16} /> Gunakan Netlify Cloud</button></div><p className="settings-desc" style={{ marginTop: 10 }}>Mode Lokal menyimpan data hanya di browser/perangkat ini. Mode Cloud menyimpan data melalui Netlify Blobs. Data kedua mode tidak otomatis digabungkan.</p></section><section className="panel settings-section"><h3>Backup & Restore</h3><p className="settings-desc">Ekspor data jadwal, tugas, dan catatan ke file JSON. Simpan backup di tempat aman.</p><div className="button-row"><button className="primary" onClick={exportBackup}><ArrowDownToLine size={16} /> Backup data</button><button className="secondary" onClick={() => document.getElementById('backup-file')?.click()}><ArrowUpFromLine size={16} /> Restore</button><input id="backup-file" type="file" accept="application/json" hidden onChange={e => importBackup(e.target.files?.[0])} /></div></section><section className="panel settings-section"><h3>Tampilan</h3><div className="setting-row"><div><b>Dark Premium</b><p>Tema gelap aktif dengan aksen biru dan ungu.</p></div><span className="soft-chip">Aktif</span></div></section><section className="panel settings-section"><h3>Integrasi</h3><div className="setting-row"><div><b>Netlify Blobs</b><p>Penyimpanan data dan file.</p></div><span className={`status-dot ${cloud ? 'online' : ''}`} /></div><div className="setting-row"><div><b>OpenAI API</b><p>Asisten AI membutuhkan API key di server.</p></div><span className="soft-chip">Server-side</span></div></section></div></>}
             </div><footer className="footer"><span>© 2026 Student OS</span><span>Made for your academic journey <span className="footer-star">✦</span></span></footer></main>
         {showModal && <div className="modal-backdrop" onClick={() => setShowModal(false)}><div className="modal" onClick={e => e.stopPropagation()}><div className="modal-head"><div><span className="eyebrow">QUICK CREATE</span><h2>{modalType === 'task' ? 'Tambah tugas' : modalType === 'schedule' ? (editId ? 'Ubah jadwal kuliah' : 'Tambah jadwal kuliah') : modalType === 'activity' ? (editId ? 'Ubah kegiatan' : 'Tambah kegiatan') : 'Buat catatan baru'}</h2></div><button className="icon-btn" onClick={() => setShowModal(false)}><X /></button></div><label>Nama / Judul</label><input autoFocus value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder={modalType === 'schedule' ? 'Contoh: Algoritma & Pemrograman' : modalType === 'activity' ? 'Contoh: Rapat organisasi' : 'Masukkan judul...'} />{modalType === 'activity' ? <><label>Kategori</label><select value={actCat} onChange={e => setActCat(e.target.value)}>{Object.keys(actCats).map(c => <option key={c} value={c}>{c}</option>)}</select><label>Tanggal</label><input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} /><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><div><label>Jam mulai</label><input type="time" value={formStart} onChange={e => setFormStart(e.target.value)} /></div><div><label>Jam selesai</label><input type="time" value={formEnd} onChange={e => setFormEnd(e.target.value)} /></div></div><label>Tempat</label><input value={actPlace} onChange={e => setActPlace(e.target.value)} placeholder="Contoh: Aula kampus" /><label>Pengingat</label><select value={actRemind} onChange={e => setActRemind(Number(e.target.value))}>{remindOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></> : <><label>{modalType === 'schedule' ? 'Nama dosen' : modalType === 'note' ? 'Kategori / Mata kuliah' : 'Mata kuliah'}</label>{modalType === 'schedule' ? <input value={formCourse} onChange={e => setFormCourse(e.target.value)} placeholder="Contoh: Dr. Budi Santoso" /> : courseOptions.length ? <><select value={courseOther ? '__other' : formCourse} onChange={e => { if (e.target.value === '__other') { setCourseOther(true); setFormCourse(''); } else { setCourseOther(false); setFormCourse(e.target.value); } }}><option value="">Pilih mata kuliah</option>{courseOptions.map(c => <option key={c} value={c}>{c}</option>)}<option value="__other">Lainnya (ketik sendiri)</option></select>{courseOther && <input style={{ marginTop: 8 }} autoFocus value={formCourse} onChange={e => setFormCourse(e.target.value)} placeholder="Ketik nama mata kuliah" />}</> : <input value={formCourse} onChange={e => setFormCourse(e.target.value)} placeholder="Contoh: Algoritma & Pemrograman" />}{modalType === 'schedule' && <><label>Hari</label><select value={formDay} onChange={e => setFormDay(Number(e.target.value))}>{days.slice(1).map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}><div><label>Jam mulai</label><input type="time" value={formStart} onChange={e => setFormStart(e.target.value)} /></div><div><label>Jam selesai</label><input type="time" value={formEnd} onChange={e => setFormEnd(e.target.value)} /></div></div><label>Ruangan</label><input value={formRoom} onChange={e => setFormRoom(e.target.value)} placeholder="Contoh: Lab Komputer 2" /></>}</>}{modalType === 'task' && <><label>Deadline</label><input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} /><label>Prioritas</label><select value={formPriority} onChange={e => setFormPriority(e.target.value as any)}><option value="low">Rendah</option><option value="medium">Sedang</option><option value="high">Tinggi</option></select></>}<div className="modal-actions"><button className="secondary" onClick={() => setShowModal(false)}>Batal</button><button className="primary" onClick={addItem}>Simpan <Check size={16} /></button></div></div></div>}
         {needPass && <div className="modal-backdrop"><div className="modal"><div className="modal-head"><div><span className="eyebrow">PRIVATE WORKSPACE</span><h2>Masukkan kode akses</h2></div></div><p className="settings-desc">Data tersimpan di cloud Netlify dan dilindungi kode akses (APP_PASSCODE).</p><label>Kode akses</label><input type="password" value={passInput} onChange={e => setPassInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { try { localStorage.setItem('sos_pass', passInput) } catch { } loadCloud(); } }} /><div className="modal-actions"><button className="primary" onClick={() => { try { localStorage.setItem('sos_pass', passInput) } catch { } loadCloud(); }}>Buka</button></div></div></div>}
