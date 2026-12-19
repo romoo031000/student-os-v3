@@ -219,9 +219,79 @@ export default function Home() {
 
     const loadCloud = async () => { try { const r = await fetch('/api/data', { headers: { 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) return; const j = await r.json(); if (!j.enabled) return; setNeedPass(false); setCloud(true); if (j.data) { if (j.data.tasks) setTasks(j.data.tasks); if (j.data.schedules) setSchedules(j.data.schedules); if (j.data.notes) setNotes(j.data.notes); if (j.data.activities) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloudReady(true); await loadGraphFromBlobs(); } catch { } };
     const [authUser, setAuthUser] = useState<AuthUser | null>(null), [authReady, setAuthReady] = useState(false);
-    useEffect(() => { try { const raw = localStorage.getItem('sos_session'); if (raw) setAuthUser(JSON.parse(raw)); } catch { } setAuthReady(true); }, []);
-    useEffect(() => { if (!authUser || authUser.storageMode === 'local') return; loadCloud(); loadGraphFromBlobs(); }, [authUser, loadGraphFromBlobs]);
-    useEffect(() => { if (!cloud || !cloudReady) return; setSyncState('saving'); const id = setTimeout(async () => { try { const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-passcode': pc() }, body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }) }); setSyncState(r.ok ? 'saved' : 'error'); } catch { setSyncState('error'); } }, 900); return () => clearTimeout(id); }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
+    const [localStateReady, setLocalStateReady] = useState(false);
+    const LOCAL_STATE_KEY = 'student-os-app-state-v1';
+
+    // Restore local-mode data before enabling autosave. Previously, local mode kept
+    // schedules/tasks only in React state, so a refresh restored the demo defaults.
+    useEffect(() => {
+        try {
+            const rawSession = localStorage.getItem('sos_session');
+            if (rawSession) {
+                const user = JSON.parse(rawSession) as AuthUser;
+                setAuthUser(user);
+                if (user.storageMode === 'local') {
+                    const rawState = localStorage.getItem(LOCAL_STATE_KEY);
+                    if (rawState) {
+                        const saved = JSON.parse(rawState);
+                        if (Array.isArray(saved.schedules)) setSchedules(saved.schedules);
+                        if (Array.isArray(saved.tasks)) setTasks(saved.tasks);
+                        if (Array.isArray(saved.notes)) setNotes(saved.notes);
+                        if (Array.isArray(saved.activities)) setActivities(saved.activities);
+                        if (saved.fin !== undefined) { finRef.current = saved.fin; setFinData(saved.fin); }
+                    }
+                }
+            }
+        } catch (error) {
+            console.error('Gagal memulihkan data lokal Student OS:', error);
+        } finally {
+            setLocalStateReady(true);
+            setAuthReady(true);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!authUser || authUser.storageMode === 'local') return;
+        loadCloud();
+        loadGraphFromBlobs();
+    }, [authUser, loadGraphFromBlobs]);
+
+    // Local mode persists on this browser/device. Cloud mode continues to use Netlify Blobs.
+    useEffect(() => {
+        if (!authUser || authUser.storageMode !== 'local' || !localStateReady) return;
+        try {
+            localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify({ schedules, tasks, notes, activities, fin: finRef.current }));
+        } catch (error) {
+            console.error('Gagal menyimpan data lokal Student OS:', error);
+            setNotice('Penyimpanan browser penuh atau tidak tersedia. Ekspor backup untuk mengamankan data.');
+        }
+    }, [authUser, localStateReady, schedules, tasks, notes, activities, finTick]);
+
+    useEffect(() => {
+        if (!cloud || !cloudReady) return;
+        setSyncState('saving');
+        const id = setTimeout(async () => {
+            try {
+                const r = await fetch('/api/data', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'x-passcode': pc() },
+                    body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }),
+                });
+                if (!r.ok) {
+                    const detail = await r.json().catch(() => ({}));
+                    setSyncState('error');
+                    setNotice(detail.error || 'Gagal menyimpan data ke Netlify Blobs. Periksa konfigurasi cloud.');
+                    return;
+                }
+                setSyncState('saved');
+            } catch (error) {
+                console.error('Gagal menyimpan data Student OS:', error);
+                setSyncState('error');
+                setNotice('Tidak dapat menghubungi penyimpanan cloud. Periksa koneksi internet.');
+            }
+        }, 900);
+        return () => clearTimeout(id);
+    }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
 
     if (!authReady) return null;
     const logout = () => { try { localStorage.removeItem('sos_session'); localStorage.removeItem('sos_pass'); } catch { } setMobileNav(false); setAuthUser(null); window.location.reload(); };
