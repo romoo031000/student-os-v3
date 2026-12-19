@@ -5,7 +5,9 @@ import dynamic from 'next/dynamic';
 import DashboardModes from './DashboardModes';
 import type { GraphStatePayload, NoteChecklistItem } from './ReferenceScreens';
 import { localList, localPut, localGet, localDelete } from './docStore';
-import { LogOut, Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, FileText, FolderOpen, GraduationCap, Network, LayoutDashboard, Menu, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap } from 'lucide-react';
+import { LogOut, Wallet, Moon, Crown, Bot, ClipboardList, SquarePen, Activity, AlarmClock, Archive, ArrowDownToLine, ArrowUpFromLine, Bell, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Clock3, FileText, FolderOpen, GraduationCap, Network, LayoutDashboard, Menu, MoreHorizontal, NotebookPen, Plus, Search, Send, Settings, Sparkles, Target, Timer, Trash2, TrendingUp, Upload, X, Zap,
+  Laptop
+} from 'lucide-react';
 
 
 // Halaman berat dimuat hanya saat dibuka (code splitting) supaya load awal ringan
