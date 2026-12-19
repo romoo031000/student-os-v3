@@ -1,72 +1,151 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStore } from '@netlify/blobs';
+import {
+  S3Client,
+  ListObjectsV2Command,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-export type GraphPersistencePayload = {
-  customNodes: { label: string; course: string }[];
-  manualEdges: [string, string][];
-};
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-const STORE_NAME = 'student-os-knowledge-graph';
-const BLOB_KEY = 'graph-state';
+const MAX_FILE_SIZE = 1024 * 1024 * 1024; // batas aplikasi: 1 GB per file
 
-function isAuthorized(req: NextRequest): boolean {
-  const requiredPasscode = process.env.APP_PASSCODE;
-  if (!requiredPasscode) return true;
-  const provided = req.headers.get('x-passcode') || '';
-  return provided === requiredPasscode;
+function authorized(req: NextRequest) {
+  const passcode = process.env.APP_PASSCODE;
+  return !passcode || req.headers.get('x-passcode') === passcode;
+}
+function client() {
+  const endpoint = process.env.B2_ENDPOINT;
+  const region = process.env.B2_REGION;
+  const bucket = process.env.B2_BUCKET_NAME;
+  const accessKeyId = process.env.B2_APPLICATION_KEY_ID;
+  const secretAccessKey = process.env.B2_APPLICATION_KEY;
+  if (!endpoint || !region || !bucket || !accessKeyId || !secretAccessKey) {
+    throw new Error('Konfigurasi Backblaze B2 belum lengkap.');
+  }
+  return {
+    bucket,
+    s3: new S3Client({
+      endpoint,
+      region,
+      credentials: { accessKeyId, secretAccessKey },
+      forcePathStyle: true,
+    }),
+  };
+}
+function encodeMeta(meta: Record<string, unknown>) {
+  return Buffer.from(JSON.stringify(meta)).toString('base64url');
+}
+function decodeMeta(key: string) {
+  try {
+    const encoded = key.split('/').at(-1) || '';
+    return JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+  } catch {
+    return {};
+  }
+}
+function errorResponse(error: unknown) {
+  console.error('Backblaze B2 API error:', error);
+  const message = error instanceof Error ? error.message : 'Terjadi kesalahan penyimpanan.';
+  return NextResponse.json({ error: message }, { status: 503 });
 }
 
-function getGraphStore() {
-  if (process.env.NETLIFY_BLOBS_CONTEXT) {
-    return getStore(STORE_NAME);
-  }
-  const siteID = process.env.NETLIFY_SITE_ID;
-  const token = process.env.NETLIFY_API_TOKEN || process.env.NETLIFY_AUTH_TOKEN;
-  if (siteID && token) {
-    return getStore({ name: STORE_NAME, siteID, token });
-  }
-  return getStore(STORE_NAME);
-}
-
+// GET tanpa key: daftar file. GET dengan key: arahkan ke URL unduhan sementara.
 export async function GET(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
-    const store = getGraphStore();
-    const saved = (await store.get(BLOB_KEY, { type: 'json' })) as GraphPersistencePayload | null;
-    return NextResponse.json({
-      enabled: true,
-      customNodes: Array.isArray(saved?.customNodes) ? saved.customNodes : [],
-      manualEdges: Array.isArray(saved?.manualEdges) ? saved.manualEdges : [],
-    });
-  } catch (err) {
-    console.error('GET /api/graph error:', err);
-    return NextResponse.json(
-      { error: 'Gagal memuat data Knowledge Graph dari Netlify Blobs.' },
-      { status: 500 }
-    );
+    const { s3, bucket } = client();
+    const key = req.nextUrl.searchParams.get('key');
+    if (key) {
+      const meta = decodeMeta(key);
+      const url = await getSignedUrl(
+        s3,
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(String(meta.name || 'file'))}`,
+        }),
+        { expiresIn: 300 }
+      );
+      return NextResponse.redirect(url, 302);
+    }
+
+    const files: Array<Record<string, unknown>> = [];
+    let ContinuationToken: string | undefined;
+    do {
+      const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: 'student-os/files/', ContinuationToken }));
+      for (const item of page.Contents || []) {
+        if (!item.Key) continue;
+        const meta = decodeMeta(item.Key);
+        files.push({
+          key: item.Key,
+          name: meta.name || item.Key.split('/').at(-1),
+          size: Number(item.Size || 0),
+          type: meta.type || '',
+          at: meta.at || item.LastModified?.toISOString() || '',
+          cat: meta.cat || '',
+          ch: meta.ch || '',
+          stage: meta.stage || '',
+        });
+      }
+      ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (ContinuationToken);
+
+    files.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return NextResponse.json({ enabled: true, files });
+  } catch (error) {
+    return errorResponse(error);
   }
 }
 
+// POST: minta URL upload sementara. File diunggah langsung dari browser ke B2,
+// sehingga ukuran file tidak melewati batas request Netlify Functions.
 export async function POST(req: NextRequest) {
-  if (!isAuthorized(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
-    const body = (await req.json()) as Partial<GraphPersistencePayload>;
-    const payload: GraphPersistencePayload = {
-      customNodes: Array.isArray(body.customNodes) ? body.customNodes : [],
-      manualEdges: Array.isArray(body.manualEdges) ? body.manualEdges : [],
+    const body = await req.json();
+    const name = String(body.name || 'file');
+    const size = Number(body.size || 0);
+    const type = String(body.type || 'application/octet-stream');
+    if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'Ukuran file maksimal 1 GB.' }, { status: 413 });
+    }
+    const { s3, bucket } = client();
+    const meta = {
+      name,
+      size,
+      type,
+      at: new Date().toISOString(),
+      cat: String(body.cat || ''),
+      ch: String(body.ch || ''),
+      stage: String(body.stage || ''),
     };
-    const store = getGraphStore();
-    await store.setJSON(BLOB_KEY, payload);
-    return NextResponse.json({ ok: true, ...payload });
-  } catch (err) {
-    console.error('POST /api/graph error:', err);
-    return NextResponse.json(
-      { error: 'Gagal menyimpan data Knowledge Graph ke Netlify Blobs.' },
-      { status: 500 }
+    const key = `student-os/files/${Date.now()}-${crypto.randomUUID()}/${encodeMeta(meta)}`;
+    const uploadUrl = await getSignedUrl(
+      s3,
+      new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: type }),
+      { expiresIn: 900 }
     );
+    return NextResponse.json({ ok: true, key, uploadUrl, headers: { 'Content-Type': type } });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const key = req.nextUrl.searchParams.get('key');
+    if (!key || !key.startsWith('student-os/files/')) {
+      return NextResponse.json({ error: 'Key file tidak valid.' }, { status: 400 });
+    }
+    const { s3, bucket } = client();
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return errorResponse(error);
   }
 }

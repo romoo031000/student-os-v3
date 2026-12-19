@@ -157,10 +157,12 @@ export default function JadwalMingguan({ schedules, activities, tasks, catColors
                             <button className="jm-del" title="Hapus jadwal" onClick={e => { e.stopPropagation(); onDeleteClass(s.id); }}><Trash2 size={11} /></button>
                             <b>{s.start}-{s.end}</b><strong>{s.title}</strong>{s.room && <small>{s.room}</small>}
                         </div>)}
-                        {d.acts.map(a => { const c = catColors[a.category] || '#91a0b8'; return <div key={a.id} className={'jm-block act' + (a.category === STUDY_CAT ? ' study' : '')} style={{ ...place(a.start, endOf(a)), borderColor: c, background: c + '26' }} onClick={() => onEditActivity(a)} title="Klik untuk mengubah">
-                            <button className="jm-del" title="Hapus kegiatan" onClick={e => { e.stopPropagation(); setActivities(v => v.filter(x => x.id !== a.id)); }}><Trash2 size={11} /></button>
-                            <b>{a.start}-{toTime(endOf(a))}</b><strong>{a.title}</strong><small>{a.category}</small>
-                        </div>; })}
+                        {d.acts.map(a => {
+                            const c = catColors[a.category] || '#91a0b8'; return <div key={a.id} className={'jm-block act' + (a.category === STUDY_CAT ? ' study' : '')} style={{ ...place(a.start, endOf(a)), borderColor: c, background: c + '26' }} onClick={() => onEditActivity(a)} title="Klik untuk mengubah">
+                                <button className="jm-del" title="Hapus kegiatan" onClick={e => { e.stopPropagation(); setActivities(v => v.filter(x => x.id !== a.id)); }}><Trash2 size={11} /></button>
+                                <b>{a.start}-{toTime(endOf(a))}</b><strong>{a.title}</strong><small>{a.category}</small>
+                            </div>;
+                        })}
                     </div>)}
                 </div></div>
                 {!schedules.some(s => s.day >= 1 && s.day <= 6) && <p className="jm-empty">Belum ada jadwal kuliah. Klik "Tambah Kuliah" untuk mengisi kalender.</p>}
@@ -170,12 +172,14 @@ export default function JadwalMingguan({ schedules, activities, tasks, catColors
                 <section className="jm-panel">
                     <h3>⚖ Penyeimbang Beban Harian (Daily Workload Balance)</h3>
                     <div className="jm-legend"><span><i className="k" /> Kuliah</span><span><i className="m" /> Tugas/Mandiri</span></div>
-                    {days.map(d => { const [lbl, cls] = level(d.total); const own = d.studyMin + d.taskMin; return <div className="jm-load" key={d.i}>
-                        <span>{DAYS[d.i]}</span>
-                        <div className="jm-track"><i className="k" style={{ width: (d.lectureMin / maxTotal) * 100 + '%' }} /><i className="m" style={{ width: (own / maxTotal) * 100 + '%' }} /></div>
-                        <small><b>{fmt(d.lectureMin)}</b> + <b>{fmt(own)}</b> → {fmt(d.total)}j</small>
-                        <em className={cls}>{lbl}</em>
-                    </div>; })}
+                    {days.map(d => {
+                        const [lbl, cls] = level(d.total); const own = d.studyMin + d.taskMin; return <div className="jm-load" key={d.i}>
+                            <span>{DAYS[d.i]}</span>
+                            <div className="jm-track"><i className="k" style={{ width: (d.lectureMin / maxTotal) * 100 + '%' }} /><i className="m" style={{ width: (own / maxTotal) * 100 + '%' }} /></div>
+                            <small><b>{fmt(d.lectureMin)}</b> + <b>{fmt(own)}</b> → {fmt(d.total)}j</small>
+                            <em className={cls}>{lbl}</em>
+                        </div>;
+                    })}
                     <p className="jm-tip">{tip}</p>
                 </section>
 

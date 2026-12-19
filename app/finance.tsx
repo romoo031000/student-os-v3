@@ -61,7 +61,7 @@ export default function Finance({ notify, cloud = false, cloudReady = false, ini
   useEffect(() => { if (ready) save('fin_txs', txs); }, [txs, ready]);
   useEffect(() => { if (ready) save('fin_budgets', budgets); }, [budgets, ready]);
   useEffect(() => { if (ready) save('fin_goal', goal); }, [goal, ready]);
-  
+
   const ym = ymOf(month);
   const mt = useMemo(() => txs.filter(t => t.date.startsWith(ym)), [txs, ym]);
   const inc = mt.filter(t => t.type === 'in').reduce((s, t) => s + t.amount, 0);
