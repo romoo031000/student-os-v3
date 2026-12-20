@@ -13,6 +13,7 @@
     "@aws-sdk/s3-request-presigner": "^3.800.0",
     "@netlify/blobs": "^11.1.12",
     "lucide-react": "^0.468.0",
+    "mammoth": "^1.13.1",
     "next": "^15.1.6",
     "openai": "^4.77.0",
     "react": "^19.0.0",

@@ -6046,3 +6046,76 @@ body {
 }
 
 /* Hentikan animasi saat tab tidak aktif ditangani browser; hemat baterai bila pengguna minta gerakan dikurangi */
+
+/* ===== Perbaikan tampilan ponsel: kartu/area kosong akibat banyak animasi masuk =====
+   Di browser Android (Brave/Chrome) animasi pageIn, itemIn, dan animasi grafik yang berjalan
+   bersamaan membuat sebagian layar tidak tergambar (kotak kosong, kartu terpotong).
+   Di layar sempit dan layar sentuh, matikan animasi di area konten dan pastikan elemen langsung terlihat. */
+@media (max-width: 850px), (pointer: coarse) {
+
+    .content,
+    .content *,
+    .content *::before,
+    .content *::after {
+        animation: none !important;
+        will-change: auto !important;
+    }
+
+    .content>*,
+    .content :is(.stat-card, .note-card, .task-row, .schedule-row, .notification-item, .fin-card, .hero-card, .setting-row, .tl-item, .dl-item) {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+
+    .app-shell {
+        min-height: 100dvh;
+    }
+}
+
+/* ===== Lampiran file di AI Assistant ===== */
+.chat-attach {
+    width: 39px;
+    padding: 0;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.chat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 16px 0;
+}
+
+.chat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 8px;
+    border: 1px solid #2b3b53;
+    border-radius: 999px;
+    background: #0d1523;
+    color: #cfe0ff;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-chip button {
+    display: inline-flex;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: #e66c76;
+}
+
+.chat-files {
+    margin-top: 6px;
+    font-size: 11px;
+    opacity: .8;
+    word-break: break-word;
+}
