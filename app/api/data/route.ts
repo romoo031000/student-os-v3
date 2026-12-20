@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const data = await store().get(BLOB_KEY, { type: 'json' });
-    return NextResponse.json({ enabled: true, data: data || null });
+    return NextResponse.json({ enabled: true, data: data || null }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     console.error('GET /api/data error:', error);
     return NextResponse.json({ enabled: false, error: 'Gagal memuat data Student OS dari Netlify Blobs.' }, { status: 503 });
@@ -34,7 +34,7 @@ export async function PUT(req: NextRequest) {
   try {
     const data = await req.json();
     await store().setJSON(BLOB_KEY, data);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     console.error('PUT /api/data error:', error);
     return NextResponse.json({ error: 'Gagal menyimpan data Student OS ke Netlify Blobs.' }, { status: 503 });

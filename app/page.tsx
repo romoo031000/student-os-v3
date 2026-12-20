@@ -187,58 +187,10 @@ export default function Home() {
     const finRef = useRef<any>(null);
     const pc = () => { try { return localStorage.getItem('sos_pass') || '' } catch { return '' } };
     const [docs, setDocs] = useState<{ key: string; name: string; size: number; type?: string; at: string; cat?: string; ch?: string; stage?: string; local?: boolean }[]>([]), [docBusy, setDocBusy] = useState(false);
-    const loadDocs = async () => {
-        if (!cloud) {
-            try { setDocs(await localList()); }
-            catch (error) { console.error('Gagal memuat dokumen lokal:', error); setNotice('Gagal memuat daftar dokumen lokal.'); }
-            return;
-        }
-        try {
-            const r = await fetch('/api/files', {
-                method: 'GET',
-                cache: 'no-store',
-                headers: { 'x-passcode': pc(), 'Cache-Control': 'no-cache' },
-            });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok) throw new Error(j.error || `Gagal memuat dokumen (HTTP ${r.status}).`);
-            if (j.enabled !== true || !Array.isArray(j.files)) throw new Error('Respons daftar dokumen dari server tidak valid.');
-            setDocs(j.files);
-        } catch (error) {
-            console.error('Gagal memuat dokumen Backblaze B2:', error);
-            setNotice(error instanceof Error ? error.message : 'Gagal memuat daftar dokumen.');
-        }
-    };
+    const loadDocs = async () => { if (!cloud) { try { setDocs(await localList()); } catch { } return; } try { const r = await fetch('/api/files', { headers: { 'x-passcode': pc() } }); if (!r.ok) return; const j = await r.json(); if (j.enabled) setDocs(j.files || []); } catch { } };
     const upCat = useRef('Dokumen Kuliah'); const upMeta = useRef<{ ch?: string; stage?: string }>({}); const uploadFiles = async (list?: FileList | null, cat: string = 'Dokumen Kuliah', meta: { ch?: string; stage?: string } = {}) => { if (!list || !list.length) return; const files = Array.from(list); const limit = cloud ? 1024 * 1024 * 1024 : 100 * 1024 * 1024; setDocBusy(true); let ok = 0; for (const f of files) { if (f.size > limit) { setNotice(f.name + ' lebih dari ' + (cloud ? '1 GB' : '100 MB') + ', dilewati.'); continue; } try { if (cloud) { const sign = await fetch('/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-passcode': pc() }, body: JSON.stringify({ name: f.name, size: f.size, type: f.type || 'application/octet-stream', cat, ch: meta.ch || '', stage: meta.stage || '' }) }); if (!sign.ok) { const err = await sign.json().catch(() => ({})); setNotice(err.error || 'Gagal menyiapkan upload ' + f.name); continue; } const signed = await sign.json(); const put = await fetch(signed.uploadUrl, { method: 'PUT', headers: signed.headers || { 'Content-Type': f.type || 'application/octet-stream' }, body: f }); if (put.ok) ok++; else setNotice('Gagal mengunggah ' + f.name + ' ke Backblaze B2. Periksa CORS bucket.'); } else { await localPut(f, cat, meta); ok++; } } catch { setNotice('Gagal mengunggah ' + f.name); } } setDocBusy(false); if (ok) setNotice(ok + ' file berhasil diunggah' + (cloud ? '.' : ' (disimpan lokal di browser ini).')); loadDocs(); };
     const downloadDoc = async (d: { key: string; name: string; local?: boolean }) => { try { let b: Blob | null; if (d.local || !cloud) { b = await localGet(d.key); if (!b) { setNotice('Gagal mengunduh file.'); return; } } else { const r = await fetch('/api/files?key=' + encodeURIComponent(d.key), { headers: { 'x-passcode': pc() } }); if (!r.ok) { setNotice('Gagal mengunduh file.'); return; } b = await r.blob(); } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = d.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); } catch { setNotice('Gagal mengunduh file.'); } };
-    const deleteDoc = async (d: { key: string; name?: string; local?: boolean }) => {
-        if (!d?.key || docBusy) return;
-        setDocBusy(true);
-        try {
-            if (d.local || !cloud) {
-                await localDelete(d.key);
-            } else {
-                const r = await fetch('/api/files?key=' + encodeURIComponent(d.key), {
-                    method: 'DELETE',
-                    cache: 'no-store',
-                    headers: { 'x-passcode': pc(), 'Cache-Control': 'no-cache' },
-                });
-                const result = await r.json().catch(() => ({}));
-                if (!r.ok || result.ok !== true) {
-                    throw new Error(result.error || `Server gagal menghapus dokumen (HTTP ${r.status}).`);
-                }
-            }
-            // Jangan hapus dari UI sebelum server/IndexedDB mengonfirmasi keberhasilan.
-            await loadDocs();
-            setNotice(`Dokumen "${d.name || 'file'}" berhasil dihapus.`);
-        } catch (error) {
-            console.error('Gagal menghapus dokumen:', error);
-            // Muat ulang sumber kebenaran agar UI tidak menampilkan status palsu.
-            await loadDocs();
-            setNotice(error instanceof Error ? error.message : 'Dokumen gagal dihapus. Silakan coba lagi.');
-        } finally {
-            setDocBusy(false);
-        }
-    };
+    const deleteDoc = async (d: { key: string; local?: boolean }) => { setDocs(v => v.filter(x => x.key !== d.key)); try { if (d.local || !cloud) await localDelete(d.key); else await fetch('/api/files?key=' + encodeURIComponent(d.key), { method: 'DELETE', headers: { 'x-passcode': pc() } }); } catch { } };
     useEffect(() => { if (!cloud || cloudReady) loadDocs(); }, [cloud, cloudReady]);
 
     const loadGraphFromBlobs = useCallback(async () => {
@@ -267,7 +219,7 @@ export default function Home() {
         }
     }, []);
 
-    const loadCloud = async () => { try { const r = await fetch('/api/data', { headers: { 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) return; const j = await r.json(); if (!j.enabled) return; setNeedPass(false); setCloud(true); if (j.data) { if (j.data.tasks) setTasks(j.data.tasks); if (j.data.schedules) setSchedules(j.data.schedules); if (j.data.notes) setNotes(j.data.notes); if (j.data.activities) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloudReady(true); await loadGraphFromBlobs(); } catch { } };
+    const loadCloud = async () => { try { const r = await fetch('/api/data', { cache: 'no-store', headers: { 'Cache-Control': 'no-cache', 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) throw new Error('Gagal memuat data cloud: HTTP ' + r.status); const j = await r.json(); if (!j.enabled) throw new Error(j.error || 'Penyimpanan cloud belum aktif.'); setNeedPass(false); if (j.data) { if (Array.isArray(j.data.tasks)) setTasks(j.data.tasks); if (Array.isArray(j.data.schedules)) setSchedules(j.data.schedules); if (Array.isArray(j.data.notes)) setNotes(j.data.notes); if (Array.isArray(j.data.activities)) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloud(true); setCloudReady(true); await loadGraphFromBlobs(); } catch (error) { console.error('Gagal menghubungkan Student OS Cloud:', error); setSyncState('error'); setNotice('Gagal memuat data cloud. Periksa koneksi Netlify Blobs.'); } };
     const [authUser, setAuthUser] = useState<AuthUser | null>(null), [authReady, setAuthReady] = useState(false);
     const [localDataReady, setLocalDataReady] = useState(false);
     const LOCAL_DATA_KEY = 'student_os_app_state_v1';
@@ -334,7 +286,32 @@ export default function Home() {
     }, [authUser, localDataReady, schedules, tasks, notes, activities, graphState]);
 
     useEffect(() => { if (!authUser || authUser.storageMode === 'local') return; loadCloud(); loadGraphFromBlobs(); }, [authUser, loadGraphFromBlobs]);
-    useEffect(() => { if (!cloud || !cloudReady) return; setSyncState('saving'); const id = setTimeout(async () => { try { const r = await fetch('/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-passcode': pc() }, body: JSON.stringify({ tasks, schedules, notes, activities, fin: finRef.current }) }); setSyncState(r.ok ? 'saved' : 'error'); } catch { setSyncState('error'); } }, 900); return () => clearTimeout(id); }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
+    const cloudSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+    const cloudSaveVersionRef = useRef(0);
+    useEffect(() => {
+        if (!cloud || !cloudReady) return;
+        const version = ++cloudSaveVersionRef.current;
+        const payload = { tasks, schedules, notes, activities, fin: finRef.current };
+        setSyncState('saving');
+        // Serialisasi PUT mencegah permintaan lama selesai setelah data yang lebih baru.
+        cloudSaveQueueRef.current = cloudSaveQueueRef.current
+            .catch(() => undefined)
+            .then(async () => {
+                const r = await fetch('/api/data', {
+                    method: 'PUT',
+                    cache: 'no-store',
+                    keepalive: true,
+                    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', 'x-passcode': pc() },
+                    body: JSON.stringify(payload),
+                });
+                if (!r.ok) throw new Error('Gagal menyimpan data cloud: HTTP ' + r.status);
+                if (version === cloudSaveVersionRef.current) setSyncState('saved');
+            })
+            .catch((error) => {
+                console.error('Sinkronisasi Student OS gagal:', error);
+                if (version === cloudSaveVersionRef.current) setSyncState('error');
+            });
+    }, [tasks, schedules, notes, activities, finTick, cloud, cloudReady]);
 
     if (!authReady) return null;
     const logout = () => { try { localStorage.removeItem('sos_session'); localStorage.removeItem('sos_pass'); } catch { } setMobileNav(false); setAuthUser(null); window.location.reload(); };
