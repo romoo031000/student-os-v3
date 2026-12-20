@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   S3Client,
   ListObjectsV2Command,
+  ListObjectVersionsCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
@@ -143,8 +144,53 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: 'Key file tidak valid.' }, { status: 400 });
     }
     const { s3, bucket } = client();
-    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-    return NextResponse.json({ ok: true, key }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+
+    // Backblaze B2 buckets are versioned. DeleteObject without VersionId
+    // only creates a hide/delete marker, leaving older versions in storage.
+    // Permanently remove every version and delete marker for this exact key.
+    let KeyMarker: string | undefined;
+    let VersionIdMarker: string | undefined;
+    const versionsToDelete: string[] = [];
+
+    // Collect every version first; deleting while paging can shift page cursors.
+    do {
+      const page = await s3.send(new ListObjectVersionsCommand({
+        Bucket: bucket,
+        Prefix: key,
+        KeyMarker,
+        VersionIdMarker,
+      }));
+
+      for (const item of page.Versions || []) {
+        if (item.Key === key && item.VersionId) versionsToDelete.push(item.VersionId);
+      }
+      for (const item of page.DeleteMarkers || []) {
+        if (item.Key === key && item.VersionId) versionsToDelete.push(item.VersionId);
+      }
+
+      KeyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
+      VersionIdMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
+    } while (KeyMarker || VersionIdMarker);
+
+    for (const versionId of versionsToDelete) {
+      await s3.send(new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        VersionId: versionId,
+      }));
+    }
+    const deletedVersions = versionsToDelete.length;
+
+    // If the object is not version-listed (for example, a bucket/API edge case),
+    // issue a normal delete so the visible object is at least hidden.
+    if (deletedVersions === 0) {
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    }
+
+    return NextResponse.json(
+      { ok: true, key, deletedVersions },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   } catch (error) {
     return errorResponse(error);
   }
