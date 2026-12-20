@@ -147,7 +147,7 @@ async function callCompatible(provider: 'groq' | 'openrouter', messages: Awaited
   const d = await parseResponse(r);
   return d.choices?.[0]?.message?.content || 'Provider tidak mengembalikan teks jawaban.';
 }
-async function invoke(p: string, messages: Awaited<ReturnType<typeof normalizeMessage>>, model: string) {
+async function invoke(p: string, messages: Awaited<ReturnType<typeof normalizeMessage>>[], model: string) {
   if (p === 'openai') return callOpenAI(messages, model);
   if (p === 'claude') return callClaude(messages, model);
   if (p === 'gemini') return callGemini(messages, model);
