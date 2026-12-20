@@ -95,7 +95,7 @@ export async function GET(req: NextRequest) {
     } while (ContinuationToken);
 
     files.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    return NextResponse.json({ enabled: true, files });
+    return NextResponse.json({ enabled: true, files }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     return errorResponse(error);
   }
@@ -144,7 +144,7 @@ export async function DELETE(req: NextRequest) {
     }
     const { s3, bucket } = client();
     await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, key }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     return errorResponse(error);
   }

@@ -11,9 +11,14 @@ const open = () => new Promise<IDBDatabase>((res, rej) => {
 const run = async <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => {
   const db = await open();
   return new Promise<T>((res, rej) => {
-    const q = fn(db.transaction(STORE, mode).objectStore(STORE));
-    q.onsuccess = () => res(q.result);
-    q.onerror = () => rej(q.error);
+    const tx = db.transaction(STORE, mode);
+    const q = fn(tx.objectStore(STORE));
+    let result: T;
+    q.onsuccess = () => { result = q.result; };
+    q.onerror = () => rej(q.error || new Error('Operasi IndexedDB gagal.'));
+    tx.oncomplete = () => { db.close(); res(result!); };
+    tx.onerror = () => { db.close(); rej(tx.error || new Error('Transaksi IndexedDB gagal.')); };
+    tx.onabort = () => { db.close(); rej(tx.error || new Error('Transaksi IndexedDB dibatalkan.')); };
   });
 };
 
