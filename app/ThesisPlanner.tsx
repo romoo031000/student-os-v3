@@ -16,7 +16,7 @@ type State = { chapters: Chapter[]; milestones: Milestone[]; logs: Log[]; refs: 
 
 const KEY = 'studentos.thesis.v1';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const fmt = (iso?: string) => {
     if (!iso) return '-';
     const d = new Date(iso + 'T00:00:00');

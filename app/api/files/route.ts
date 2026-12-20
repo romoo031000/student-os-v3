@@ -4,6 +4,7 @@ import {
   ListObjectsV2Command,
   ListObjectVersionsCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
@@ -172,12 +173,20 @@ export async function DELETE(req: NextRequest) {
       VersionIdMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
     } while (KeyMarker || VersionIdMarker);
 
-    for (const versionId of versionsToDelete) {
-      await s3.send(new DeleteObjectCommand({
-        Bucket: bucket,
-        Key: key,
-        VersionId: versionId,
-      }));
+    // Hapus semua versi sekaligus dalam satu permintaan (jauh lebih cepat daripada satu per satu).
+    // Jika B2 menolak penghapusan massal, jalan cadangan: hapus paralel per versi.
+    if (versionsToDelete.length > 0) {
+      try {
+        const res = await s3.send(new DeleteObjectsCommand({
+          Bucket: bucket,
+          Delete: { Objects: versionsToDelete.map((VersionId) => ({ Key: key, VersionId })), Quiet: true },
+        }));
+        if (res.Errors?.length) throw new Error(res.Errors[0].Message || 'Sebagian versi gagal dihapus.');
+      } catch {
+        await Promise.all(versionsToDelete.map((VersionId) =>
+          s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key, VersionId }))
+        ));
+      }
     }
     const deletedVersions = versionsToDelete.length;
 
