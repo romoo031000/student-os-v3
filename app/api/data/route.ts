@@ -11,11 +11,11 @@ function authorized(req: NextRequest) {
   return !passcode || req.headers.get('x-passcode') === passcode;
 }
 function store() {
-  if (process.env.NETLIFY_BLOBS_CONTEXT) return getStore(STORE_NAME);
+  if (process.env.NETLIFY_BLOBS_CONTEXT) return getStore({ name: STORE_NAME, consistency: 'strong' });
   const siteID = process.env.NETLIFY_SITE_ID;
   const token = process.env.NETLIFY_API_TOKEN || process.env.NETLIFY_AUTH_TOKEN;
-  if (siteID && token) return getStore({ name: STORE_NAME, siteID, token });
-  return getStore(STORE_NAME);
+  if (siteID && token) return getStore({ name: STORE_NAME, siteID, token, consistency: 'strong' });
+  return getStore({ name: STORE_NAME, consistency: 'strong' });
 }
 
 export async function GET(req: NextRequest) {
