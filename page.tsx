@@ -26,15 +26,17 @@ type Note = { id: string; title: string; course: string; content: string; update
 const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const td = new Date().getDay();
 const initialSchedules: Schedule[] = [
-    { id: 's1', title: 'Algoritma & Pemrograman Dasar', lecturer: 'Pak Budi Santoso', room: 'Ruang A.101', day: td, start: '08:00', end: '09:40', color: '#3b82f6' },
-    { id: 's2', title: 'Matematika Diskrit', lecturer: 'Bu Siti Nurhaliza', room: 'Ruang B.203', day: td, start: '10:00', end: '11:40', color: '#a855f7' },
-    { id: 's3', title: 'Sistem Digital', lecturer: 'Pak Rudi Hartono', room: 'Ruang C.202', day: td, start: '13:00', end: '14:40', color: '#f5b942' },
-    { id: 's4', title: 'Basis Data', lecturer: 'Bu Dewi Lestari', room: 'Ruang D.301', day: td, start: '16:00', end: '17:00', color: '#b4bce0' },
-    { id: 's5', title: 'Aplikasi Komputer', lecturer: 'Pak Ubai', room: 'Lab Komputer 1', day: (td % 6) + 1, start: '10:30', end: '11:50', color: '#f59e0b' },
-    { id: 's6', title: 'AI & Machine Learning', lecturer: 'Bu Rina', room: 'Ruang 205', day: ((td + 1) % 6) + 1, start: '09:00', end: '11:00', color: '#24B78D' },
-    { id: 's7', title: 'Pemrograman Web', lecturer: 'Pak Ubai', room: 'Lab Komputer 2', day: ((td + 2) % 6) + 1, start: '13:00', end: '15:00', color: '#E64F91' },
-    { id: 's8', title: 'Jaringan Komputer', lecturer: 'Pak Ruswa', room: 'Ruang 301', day: ((td + 3) % 6) + 1, start: '08:30', end: '10:00', color: '#5B8CFF' }
+    { id: 's1', title: 'Algoritma & Pemrograman Dasar', lecturer: 'Pak Ubai', room: '', day: 1, start: '09:00', end: '11:00', color: '#3b82f6' },
+    { id: 's2', title: 'Matematika Diskrit', lecturer: 'Buk Serly', room: '', day: 1, start: '13:00', end: '15:40', color: '#e64f91' },
+    { id: 's3', title: 'Sistem Digital', lecturer: 'Pak Ruswa', room: '', day: 2, start: '08:30', end: '09:50', color: '#24b78d' },
+    { id: 's4', title: 'Aplikasi Komputer', lecturer: 'Pak Ubai', room: '', day: 2, start: '10:30', end: '11:50', color: '#f59e0b' },
+    { id: 's5', title: 'Pengantar Teknologi Informasi', lecturer: 'Buk Diah', room: '', day: 3, start: '10:30', end: '12:00', color: '#a855f7' },
+    { id: 's6', title: 'Praktikum Algoritma & Pemrograman Dasar', lecturer: 'Pak Ubai', room: '', day: 3, start: '13:30', end: '14:40', color: '#14b8a6' },
+    { id: 's7', title: 'Pendidikan Agama Islam', lecturer: 'Pak Evianto', room: '', day: 4, start: '07:30', end: '09:00', color: '#c0392b' },
+    { id: 's8', title: 'Pendidikan Pancasila', lecturer: 'Pak Jailani', room: '', day: 4, start: '09:30', end: '12:00', color: '#7f8f1e' }
 ];
+// Naikkan angka ini setiap kali jadwal bawaan (initialSchedules) diganti: jadwal lama yang tersimpan akan ditimpa sekali.
+const SCHED_VER = 2;
 const lIso = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const actCats: Record<string, string> = { Organisasi: '#a083ff', Olahraga: '#38c99c', Belajar: '#7196ff', Pribadi: '#f4aa51', Lainnya: '#91a0b8' };
 const remindOpts: [number, string][] = [[0, 'Tanpa pengingat'], [10, '10 menit sebelumnya'], [30, '30 menit sebelumnya'], [60, '1 jam sebelumnya'], [1440, '1 hari sebelumnya']];
@@ -247,7 +249,7 @@ export default function Home() {
         }
     }, []);
 
-    const loadCloud = async () => { try { const r = await fetch('/api/data', { cache: 'no-store', headers: { 'Cache-Control': 'no-cache', 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) { const ej = await r.json().catch(() => ({})); throw new Error('HTTP ' + r.status + (ej.detail ? ' — ' + ej.detail : '')); } const j = await r.json(); if (!j.enabled) throw new Error(j.error || 'Penyimpanan cloud belum aktif.'); setNeedPass(false); setCloudBackend(j.backend || ''); if (j.data) { if (Array.isArray(j.data.tasks)) setTasks(j.data.tasks); if (Array.isArray(j.data.schedules)) setSchedules(j.data.schedules); if (Array.isArray(j.data.notes)) setNotes(j.data.notes); if (Array.isArray(j.data.activities)) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloud(true); setCloudReady(true); await loadGraphFromBlobs(); } catch (error) { console.error('Gagal menghubungkan Student OS Cloud:', error); setSyncState('error'); setNotice('Gagal memuat data cloud: ' + (error instanceof Error ? error.message : 'kesalahan tidak diketahui')); } };
+    const loadCloud = async () => { try { const r = await fetch('/api/data', { cache: 'no-store', headers: { 'Cache-Control': 'no-cache', 'x-passcode': pc() } }); if (r.status === 401) { setNeedPass(true); return; } if (!r.ok) { const ej = await r.json().catch(() => ({})); throw new Error('HTTP ' + r.status + (ej.detail ? ' — ' + ej.detail : '')); } const j = await r.json(); if (!j.enabled) throw new Error(j.error || 'Penyimpanan cloud belum aktif.'); setNeedPass(false); setCloudBackend(j.backend || ''); if (j.data) { if (Array.isArray(j.data.tasks)) setTasks(j.data.tasks); if (j.data.schedVer === SCHED_VER && Array.isArray(j.data.schedules)) setSchedules(j.data.schedules); if (Array.isArray(j.data.notes)) setNotes(j.data.notes); if (Array.isArray(j.data.activities)) setActivities(j.data.activities); finRef.current = j.data.fin || null; setFinData(j.data.fin || null); } setCloud(true); setCloudReady(true); await loadGraphFromBlobs(); } catch (error) { console.error('Gagal menghubungkan Student OS Cloud:', error); setSyncState('error'); setNotice('Gagal memuat data cloud: ' + (error instanceof Error ? error.message : 'kesalahan tidak diketahui')); } };
     const [authUser, setAuthUser] = useState<AuthUser | null>(null), [authReady, setAuthReady] = useState(false);
     const [localDataReady, setLocalDataReady] = useState(false);
     const LOCAL_DATA_KEY = 'student_os_app_state_v1';
@@ -257,7 +259,7 @@ export default function Home() {
         try {
             localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify({
                 version: 1, updatedAt: new Date().toISOString(),
-                schedules, tasks, notes, activities, graph: graphState,
+                schedules, schedVer: SCHED_VER, tasks, notes, activities, graph: graphState,
             }));
             const nextUser: AuthUser = { ...authUser, storageMode: mode };
             localStorage.setItem('sos_session', JSON.stringify(nextUser));
@@ -285,7 +287,7 @@ export default function Home() {
             const raw = localStorage.getItem(LOCAL_DATA_KEY);
             if (raw) {
                 const saved = JSON.parse(raw);
-                if (Array.isArray(saved.schedules)) setSchedules(saved.schedules);
+                if (saved.schedVer === SCHED_VER && Array.isArray(saved.schedules)) setSchedules(saved.schedules);
                 if (Array.isArray(saved.tasks)) setTasks(saved.tasks);
                 if (Array.isArray(saved.notes)) setNotes(saved.notes);
                 if (Array.isArray(saved.activities)) setActivities(saved.activities);
@@ -305,7 +307,7 @@ export default function Home() {
             localStorage.setItem(LOCAL_DATA_KEY, JSON.stringify({
                 version: 1,
                 updatedAt: new Date().toISOString(),
-                schedules, tasks, notes, activities, graph: graphState,
+                schedules, schedVer: SCHED_VER, tasks, notes, activities, graph: graphState,
             }));
         } catch (error) {
             console.error('Gagal menyimpan data lokal Student OS:', error);
@@ -319,7 +321,7 @@ export default function Home() {
     useEffect(() => {
         if (!cloud || !cloudReady) return;
         const version = ++cloudSaveVersionRef.current;
-        const payload = { tasks, schedules, notes, activities, fin: finRef.current };
+        const payload = { tasks, schedules, schedVer: SCHED_VER, notes, activities, fin: finRef.current };
         setSyncState('saving');
         // Serialisasi PUT mencegah permintaan lama selesai setelah data yang lebih baru.
         cloudSaveQueueRef.current = cloudSaveQueueRef.current
