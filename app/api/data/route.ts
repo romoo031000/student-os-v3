@@ -1,35 +1,34 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { readJson, writeJson, backendName, errMsg } from '../../lib/jsonStore';
+import { readJson, writeJson, errMsg } from '../../lib/jsonStore';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const NAME = 'app-state';
+// Jika versi asli file ini memakai nama lain, ganti agar data lama terbaca.
+const NAME = 'app-data';
 
-function authorized(req: NextRequest) {
-  const passcode = process.env.APP_PASSCODE;
-  return !passcode || req.headers.get('x-passcode') === passcode;
-}
+const allowed = (req: Request) => {
+  const code = process.env.APP_PASSCODE;
+  return !code || req.headers.get('x-passcode') === code;
+};
+const unauthorized = () => Response.json({ error: 'unauthorized' }, { status: 401 });
 
-export async function GET(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+export async function GET(req: Request) {
+  if (!allowed(req)) return unauthorized();
   try {
-    const data = await readJson(NAME);
-    return NextResponse.json({ enabled: true, backend: backendName(), data: data || null }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
-  } catch (error) {
-    console.error('GET /api/data error:', error);
-    return NextResponse.json({ enabled: false, error: `Gagal memuat data dari ${backendName()}.`, detail: errMsg(error) }, { status: 503 });
+    return Response.json({ enabled: true, data: await readJson(NAME) });
+  } catch (e) {
+    console.error('GET /api/data:', errMsg(e));
+    return Response.json({ enabled: false });
   }
 }
 
-export async function PUT(req: NextRequest) {
-  if (!authorized(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+export async function PUT(req: Request) {
+  if (!allowed(req)) return unauthorized();
   try {
-    const data = await req.json();
-    await writeJson(NAME, data);
-    return NextResponse.json({ ok: true, backend: backendName() }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
-  } catch (error) {
-    console.error('PUT /api/data error:', error);
-    return NextResponse.json({ error: `Gagal menyimpan data ke ${backendName()}.`, detail: errMsg(error) }, { status: 503 });
+    await writeJson(NAME, await req.json());
+    return Response.json({ ok: true });
+  } catch (e) {
+    console.error('PUT /api/data:', errMsg(e));
+    return Response.json({ error: errMsg(e) }, { status: 500 });
   }
 }
