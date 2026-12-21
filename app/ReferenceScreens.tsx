@@ -141,9 +141,9 @@ export default function ReferenceScreens({
                 });
                 if (!res.ok) throw new Error('Request failed');
             }
-            onNotice?.('Perubahan Knowledge Graph tersimpan permanen ke Netlify Blobs.');
+            onNotice?.('Perubahan Knowledge Graph tersimpan permanen ke Backblaze B2.');
         } catch {
-            onNotice?.('Tersimpan di sesi lokal, namun gagal menyinkronkan ke Netlify Blobs.');
+            onNotice?.('Tersimpan di sesi lokal, namun gagal menyinkronkan ke Backblaze B2.');
         } finally {
             setSavingGraph(false);
         }
@@ -392,7 +392,7 @@ export default function ReferenceScreens({
             <div className="ref-title">
                 <div>
                     <h1>Peta Konsep & Knowledge Graph</h1>
-                    <p>Visualisasikan hubungan antar catatan digital, mata kuliah, dan konsep secara interaktif. {savingGraph ? '· Menyimpan ke Netlify Blobs...' : ''}</p>
+                    <p>Visualisasikan hubungan antar catatan digital, mata kuliah, dan konsep secara interaktif. {savingGraph ? '· Menyimpan ke Backblaze B2...' : ''}</p>
                 </div>
                 <button className="ref-primary" onClick={() => setShowAdd(true)} disabled={savingGraph}><Plus size={15} /> Buat Node Baru</button>
                 <button className="ref-secondary" onClick={() => setLayoutSeed(s => s + 1)}>↻ Auto-Arrange</button>

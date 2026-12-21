@@ -1,4 +1,4 @@
-// Penyimpanan dokumen lokal (IndexedDB) — dipakai otomatis saat Netlify Blobs tidak tersedia (mis. localhost).
+// Penyimpanan dokumen lokal (IndexedDB) — dipakai otomatis saat Backblaze B2 tidak tersedia (mis. localhost).
 export type DocMeta = { key: string; name: string; size: number; type?: string; at: string; cat?: string; ch?: string; stage?: string; local?: boolean };
 
 const DB = 'student-os-docs', STORE = 'files';

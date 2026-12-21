@@ -227,7 +227,7 @@ export default function AuthScreen({ onSuccess, defaultPasscode = '' }: Props) {
 
             <div className="sos-auth-badge">
               <ShieldCheck size={13} />
-              <span>{storageMode === 'cloud' ? 'Terenkripsi & Sinkronisasi Real-time Netlify Blobs' : 'Data tersimpan di browser perangkat ini'}</span>
+              <span>{storageMode === 'cloud' ? 'Terenkripsi & Sinkronisasi Real-time Backblaze B2' : 'Data tersimpan di browser perangkat ini'}</span>
             </div>
           </div>
         </section>
